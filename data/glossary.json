@@ -1,0 +1,12 @@
+{
+  "billing_term_snapshot": {
+    "dataset": "tuition",
+    "title": "Học phí theo học kỳ",
+    "keywords": "học phí, tiền học, nợ phí",
+    "fields": {
+      "outstanding": ["balance_vnd", "Học phí còn nợ (đồng)"],
+      "paid": ["received_vnd", "Học phí đã đóng (đồng)"],
+      "due": ["billed_vnd", "Học phí phải đóng (đồng)"]
+    }
+  }
+}

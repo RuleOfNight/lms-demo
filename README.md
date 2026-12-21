@@ -1,0 +1,83 @@
+# LMS AI · Phòng thử nghiệm truy vấn
+
+Ứng dụng độc lập dùng dữ liệu giả lập. Chạy trên máy cá nhân với Python 3.11+ và Node.js 22.12+ hoặc 24. Không cần khóa API cho chế độ mô phỏng.
+
+[V5 · So sánh với V4 trên 100 câu](benchmarks/reports/V5_vs_V4.md)
+
+[V4 · Truy vấn liên nghiệp vụ và so sánh 10 câu với V3](docs/V4.md)
+
+## Tìm code trong IDE
+
+| Thư mục | Nội dung |
+|---|---|
+| [backend/app.py](backend/app.py) | FastAPI và 12 bước xử lý. [main.py](main.py) giữ lệnh khởi động cũ. |
+| [backend/llm](backend/llm) | [Định tuyến](backend/llm/routing.py), [kiểm tra ý định](backend/llm/cross.py), [tạo tool Optimized](backend/llm/optimized.py), [gọi mô hình](backend/llm/providers.py) và tính phí |
+| [backend/policy.py](backend/policy.py) | Schema JSON, phân quyền và kế hoạch truy vấn |
+| [backend/query](backend/query) | [Query Builder](backend/query/compiler.py) và thực thi SQL chỉ đọc |
+| [backend/studio.py](backend/studio.py) | Scan database, duyệt mapping và publish |
+| [backend/storage](backend/storage) | Khai báo bảng SQLite và tạo dữ liệu |
+| [data](data) | demo.db, demo.catalog.json cục bộ và [từ điển nghiệp vụ](data/glossary.json) |
+| [frontend/src](frontend/src) | [Dashboard](frontend/src/main.tsx), [quản lý dataset](frontend/src/Studio.tsx) và CSS |
+| [examples/tools](examples/tools) | So sánh [tool học phí](examples/tools/tool_query_tuition_only.json) với [tool có chuyên cần](examples/tools/tool_query_tuition.json) |
+| [tests](tests) | Kiểm thử tự động bằng pytest |
+| [benchmarks](benchmarks) | Script đo, [đề và đáp án](benchmarks/cases), [log gốc](benchmarks/logs), [báo cáo](benchmarks/reports) |
+| [docs](docs) | Tài liệu kiến trúc, DSL, bảo mật và các bản demo |
+
+Chạy các lệnh từ thư mục `lms-poc`. Khi đã có dữ liệu và bản build, chỉ cần chạy `.venv/Scripts/python -m uvicorn main:app --port 8000`. Các thư mục `.venv`, `node_modules`, `dist` và cache được tạo tự động.
+
+## Cài đặt lần đầu trên PowerShell
+
+Từ thư mục lms-poc, chạy
+
+```powershell
+python -m venv .venv
+.venv/Scripts/python -m pip install -r requirements.txt
+.venv/Scripts/python -m backend.storage.db
+.venv/Scripts/python -m backend.storage.seed_billing
+npm.cmd ci
+npm.cmd run build
+.venv/Scripts/python -m uvicorn main:app --port 8000
+```
+
+Mở http://127.0.0.1:8000. Lần sau chỉ cần lệnh cuối. Trên Linux hoặc macOS, dùng .venv/bin/python và npm. Khi phát triển giao diện, chạy thêm `npm run dev` ở cửa sổ khác. Vite chuyển /api về cổng 8000. Sau khi biên dịch lại giao diện, khởi động lại API nếu trước đó chưa có dist.
+
+**Dataset V3** · [Quét, duyệt và publish dữ liệu học phí](docs/V3.md). Nếu đã có bảng mở rộng, db.py sẽ dừng để bảo vệ dữ liệu. Muốn tạo mới, dừng máy chủ rồi lưu riêng data/demo.db và data/demo.catalog.json trước khi chạy lại hai lệnh Python tạo dữ liệu.
+
+**Khởi tạo lại khi chỉ có bảng lõi** bằng cách dừng máy chủ rồi chạy lại db.py. Lệnh này xóa và tạo lại toàn bộ bảng mẫu trong demo.db. Hạt giống 625 tạo 1.200 học sinh, 30 lớp, 3 trường, 4 học kỳ và 38.400 bản ghi điểm cho 8 môn. Học kỳ hiện tại cố định là kỳ 2 năm 2025–2026.
+
+**Kiểm thử** bằng `.venv/Scripts/python -m pytest -q`. Bộ kiểm thử tạo cơ sở dữ liệu tạm, đọc dữ liệu gốc và tính kết quả tham chiếu bằng Python. Không cần dịch vụ ngoài.
+
+## Dùng thử
+
+Dashboard chọn nhà cung cấp theo .env. Chế độ ngoại tuyến dùng câu mẫu. Chọn câu khác và bấm **Chạy truy vấn**. Chuyển sang **JSON thủ công** để sửa kết quả chuyển đổi, kiểm tra, biên dịch rồi xem SQL và tham số trước khi chạy. Mở từng bước bên phải để xem dữ liệu và thời gian. Thử đổi sang giáo viên Toán và chỉ rõ lớp 10A2.
+
+## Kết nối mô hình
+
+Sao chép .env.example thành .env trong thư mục này. Chọn một cấu hình rồi khởi động lại máy chủ.
+
+| Biến | API tương thích OpenAI | Ollama cục bộ |
+|---|---|---|
+| LLM_PROVIDER | openai | ollama |
+| LLM_BASE_URL | https://api.openai.com/v1 hoặc địa chỉ tương thích | http://127.0.0.1:11434/v1 |
+| LLM_API_KEY | Khóa riêng của dịch vụ | Để trống nếu không cần |
+| LLM_MODEL | Tên mô hình hỗ trợ gọi hàm | Tên mô hình đã cài hỗ trợ gọi hàm |
+
+Máy chủ nối thêm /chat/completions. Chỉ nhà cung cấp đã cấu hình và mock dùng được. Nếu đầu cuối không hỗ trợ khai báo công cụ, lược đồ đệ quy hoặc không trả đúng một lời gọi, ứng dụng báo lỗi. Có thể chọn lại mô phỏng hoặc JSON thủ công. Mọi lần gọi thật có thể tính phí. Kiểm thử tích hợp mô hình dùng phản hồi giả, chưa xác nhận với dịch vụ thật.
+
+Đọc [kiến trúc](docs/ARCHITECTURE.md), [cú pháp](docs/QUERY_DSL.md), [phân quyền](docs/SECURITY.md) và [câu mẫu](docs/EXAMPLES.md).
+
+## Chi phí mỗi lượt
+
+Trường cost trả chi phí ước tính của lần gọi hiện tại, kể cả khi JSON bị từ chối sau khi API trả số token. Áp dụng [giá chuẩn Haiku 5.5](https://platform.claude.com/docs/en/models/haiku-5-5/overview) trực tiếp qua Anthropic. Mỗi triệu token đầu vào, đầu ra và đọc bộ nhớ đệm lần lượt có giá 0,10 USD, 0,50 USD và 0,01 USD. Trên 100.000 token đầu vào, cả ba đơn giá tăng gấp 5. Nếu không có số token đệm riêng, toàn bộ đầu vào tính giá thường. Không yêu cầu ghi bộ nhớ đệm. Không gồm thuế, ưu đãi hoặc phụ phí. USD_VND trong .env mặc định 26000, là tỷ giá minh họa cố định. Khởi động lại sau khi sửa. Thiếu dữ liệu hoặc chưa hỗ trợ bảng giá trả null. JSON thủ công và mô phỏng có chi phí API bằng 0.
+
+## Ba chế độ truy vấn
+
+Mở dashboard, chọn câu hỏi và chạy từng chế độ. Bảng so sánh giữ lượt gần nhất của từng chế độ cho cùng câu hỏi, người dùng và nhà cung cấp. Đổi câu hoặc danh tính sẽ xóa bảng. Mỗi lần bấm chạy có thể phát sinh phí. Mô phỏng dùng mẫu cố định nên chỉ kiểm tra luồng và định tuyến, không dùng để đo token thật.
+
+POST /api/query/natural nhận thêm mode. Giao diện chọn optimized mặc định, API thiếu mode dùng hybrid để tương thích.
+
+- baseline gửi toàn bộ công cụ đã cấp quyền.
+- hybrid dùng bộ lọc từ khóa và TF-IDF gốc.
+- optimized xử lý thêm một số từ tiếng Việt dễ nhầm khi bỏ dấu và dùng hợp đồng JSON gọn. Các mẫu đơn giản khớp toàn câu được xử lý cục bộ. Bộ nhớ đệm tối đa 256 mẫu trong 10 phút mỗi tiến trình, khóa theo câu nguyên văn, ngữ cảnh, nhà cung cấp, model, địa chỉ và danh sách công cụ. Chỉ lưu lời gọi đã qua kiểm tra và thực thi thành công. Luôn kiểm tra lại quyền và đọc lại DB. Không lưu kết quả học sinh trong cache. Một câu đúng cú pháp vẫn có thể sai ý và được dùng lại. Khởi động lại tiến trình để làm trống cache.
+
+Xem [báo cáo 50 câu](benchmarks/reports/BENCHMARK.md). Chạy `.venv/Scripts/python -m benchmarks.report` để tạo lại báo cáo từ dữ liệu đã lưu, không mất phí. Chạy `.venv/Scripts/python -m benchmarks.benchmark benchmarks/logs/lan-thu-moi.jsonl http://127.0.0.1:8000` để đo lại cả ba chế độ trên máy chủ mới với API thật (có phí). Thêm optimized ở cuối để chỉ đo chế độ Optimized hiện tại. Dùng đường dẫn tệp mới. Tệp đo có cả câu hỏi và kết quả, chỉ dùng dữ liệu giả.

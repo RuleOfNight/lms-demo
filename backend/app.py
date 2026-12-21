@@ -1,0 +1,336 @@
+import json
+import math
+import os
+import re
+import time
+
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import ValidationError
+from starlette.concurrency import run_in_threadpool
+
+from backend import policy as p
+from backend import studio
+from backend.llm import cross, optimized
+from backend.llm import providers as model
+from backend.llm.pricing import estimate
+from backend.llm.routing import hybrid
+from backend.paths import DIST
+from backend.query import compiler, executor
+
+
+def invalid_number(s):
+    raise ValueError("Số không hợp lệ.")
+
+
+def finite(s):
+    value = float(s)
+    if not math.isfinite(value):
+        invalid_number(s)
+    return value
+
+
+app = FastAPI()
+app.include_router(studio.router)
+
+
+def identity(user):
+    if user not in p.users:
+        raise HTTPException(403, "Danh tính không hợp lệ.")
+    return studio.context(p.users[user])
+
+
+@app.get("/api/health")
+def health():
+    return {
+        "ready": executor.DB.is_file(),
+        "provider": os.getenv("LLM_PROVIDER", "mock"),
+    }
+
+
+@app.get("/api/demo/users")
+def users():
+    return [
+        {k: v for k, v in identity(user).items() if k != "published"}
+        for user in p.users
+    ]
+
+
+@app.get("/api/tools")
+def tools(user: str):
+    return model.registry(identity(user))
+
+
+@app.get("/api/catalog")
+def catalog(user: str):
+    u = identity(user)
+    return {d: p.metadata(u, d) for d in model.available(u)}
+
+
+@app.get("/api/examples")
+def examples(user: str):
+    return model.samples(identity(user))
+
+
+def pipeline(action, u, body, start, retrieve: model.Retriever = hybrid):
+    stages = [dict(status="skip") for _ in range(12)]
+    result = dict(stages=stages, provider="manual")
+    paid = False
+    key = None
+
+    def step(n, fn):
+        nonlocal index
+        index = n - 1
+        stamp = time.perf_counter()
+        try:
+            out = fn()
+            stages[index].update(status="ok", output=out)
+            return out
+        finally:
+            stages[n - 1]["ms"] = round((time.perf_counter() - stamp) * 1000, 3)
+
+    index = 0
+    code = 200
+    try:
+        raw = step(
+            1,
+            lambda: json.loads(body, parse_constant=invalid_number, parse_float=finite),
+        )
+        p.require(isinstance(raw, dict), "Cần đối tượng JSON.")
+        if action == "natural":
+            provider = raw.get("provider", os.getenv("LLM_PROVIDER", "mock"))
+            prompt = raw.get("prompt")
+            mode = raw.get("mode", "hybrid")
+            p.require(
+                set(raw) <= {"provider", "prompt", "mode"}
+                and mode in ("baseline", "hybrid", "optimized")
+                and provider in ("mock", "openai", "ollama")
+                and isinstance(prompt, str)
+                and 0 < len(prompt.strip()) <= 1500,
+                "Kiểm tra câu hỏi và nhà cung cấp.",
+            )
+            result["provider"] = provider
+            result["mode"] = mode
+            v2 = mode == "optimized"
+            if v2:
+                retrieve = optimized.route
+            elif mode == "baseline":
+                retrieve = model.select_all
+            route = result["routing"] = dict(
+                authorized=[], retrieved=[], selected=None, executed=None
+            )
+
+            def allowed():
+                nonlocal registry
+                registry = (
+                    optimized.registry_for(json.dumps(u, sort_keys=True))
+                    if v2
+                    else model.registry(u)
+                )
+                return list(registry)
+
+            registry = {}
+            route["authorized"] = step(2, allowed)
+            requested = re.findall(r"\b\d{1,2}[A-Z]\d+\b", prompt.upper())
+
+            constraints = {}
+
+            def select_tools():
+                # Early feedback only. The complete DSL is independently authorized below.
+                if not set(requested) <= set(u["classes"]):
+                    raise p.Denied(
+                        "Bạn không có quyền xem lớp này. Lớp được phép: "
+                        + ", ".join(u["classes"])
+                    )
+                if "literature" not in u["subjects"] and re.search(
+                    r"\b(?:ngữ văn|môn văn|điểm văn|văn(?=\s+(?:dưới|trên|từ|[<>=])))\b(?!\s+minh)",
+                    prompt,
+                    re.I,
+                ):
+                    raise p.Denied("Bạn không có quyền xem điểm Ngữ văn.")
+                constraints.update(cross.preflight(prompt, u))
+                if (
+                    len(u["classes"]) > 1
+                    and not requested
+                    and not any(
+                        x in prompt.lower()
+                        for x in ["từng lớp", "toàn trường", "các lớp", "tất cả lớp"]
+                    )
+                ):
+                    raise ValueError("Bạn muốn xem lớp nào? " + ", ".join(u["classes"]))
+                decision = studio.route(prompt, u, registry, retrieve, mode)
+                p.permit(
+                    decision["retrieved"]
+                    and set(decision["retrieved"]) <= registry.keys()
+                )
+                route.update(decision)
+                return decision
+
+            selected = step(3, select_tools)["retrieved"]
+
+            def generate():
+                nonlocal key, paid
+                result["usage"] = {}
+                if v2 and provider != "mock":
+                    key = optimized.cache_key(prompt, u, provider, selected)
+                    cached = optimized.lookup(key)
+                    if cached:
+                        route["source"] = "cache"
+                        return cached
+                    local = optimized.fast(prompt, u)
+                    if local:
+                        route["source"] = "rule"
+                        return dict(tool="query_" + local["dataset"], arguments=local)
+                route["source"] = "mock" if provider == "mock" else "model"
+                paid = provider != "mock"
+                if provider == "mock":
+                    name, args, _ = model.mock(prompt, u)
+                    return dict(tool=name, arguments=args)
+                tools = {
+                    k: dict(
+                        registry[k],
+                        coverage=route.get("coverage")
+                        if k in route.get("matched", [])
+                        else None,
+                    )
+                    for k in selected
+                }
+                for attempt in range(2):
+                    usage = {}
+                    route["attempts"] = attempt + 1
+                    try:
+                        name, args, usage = model.remote(
+                            prompt, u, tools, provider, usage, *([True] if v2 else [])
+                        )
+                        if v2 and not attempt and usage and name in selected:
+                            # Only retry a billed model response. Revalidate the result in the normal pipeline.
+                            draft = optimized.expand(name, args, u)
+                            candidate = p.Query.model_validate(draft, context=u)
+                            cross.validate(candidate, u, route.get("coverage"))
+                            p.authorize(candidate, u)
+                            cross.check_request(candidate, constraints)
+                        return dict(tool=name, arguments=args)
+                    except p.Denied:
+                        raise
+                    except ValueError:
+                        if not v2 or attempt or not usage:
+                            raise
+                        # Only server-derived identifiers go into the repair prompt.
+                        scope = route.get("coverage") or constraints
+                        fields = [*scope["required"], *scope["subjects"]]
+                        hint = "Chỉ số cần dùng: " + ", ".join(
+                            x for x in fields if x != p.GRADE
+                        )
+                        if constraints["operation"]:
+                            hint += ". Phép tính: " + constraints["operation"]
+                        for tool in tools.values():
+                            tool["repair"] = hint
+                        route["retry_reason"] = "JSON hoặc điều kiện chưa hợp lệ."
+                    finally:
+                        for k, v in usage.items():
+                            result["usage"][k] = result["usage"].get(k, 0) + v
+
+            call = step(4, generate)
+            if route["source"] in ("model", "mock"):
+                route["selected"] = call["tool"]
+            p.permit(call["tool"] in selected)
+            raw = call["arguments"]
+            if v2 and route["source"] in ("model", "cache"):
+                raw = optimized.expand(call["tool"], raw, u)
+            p.permit(
+                call["tool"] in selected
+                and call["tool"] == "query_" + str(raw.get("dataset"))
+            )
+            if requested:
+                p.permit(set(requested) <= set(u["classes"]))
+                p.require(
+                    raw.get("scope") == "selected_class"
+                    and requested == [raw.get("class_name")],
+                    "Hãy xác nhận đúng một lớp cụ thể.",
+                )
+            elif len(u["classes"]) > 1:
+                p.require(raw.get("scope") != "selected_class", "Bạn muốn xem lớp nào?")
+
+        def validate_input():
+            query = p.Query.model_validate(raw, context=u)
+            if action == "natural" and route["source"] in ("model", "cache"):
+                corrections = cross.bind_grade_bounds(prompt, query)
+                if corrections:
+                    route["bounds"] = corrections
+            return query
+
+        q = step(5, validate_input)
+
+        def semantic():
+            report = cross.validate(
+                q, u, route.get("coverage") if action == "natural" else None
+            )
+            if action == "natural":
+                cross.check_request(q, constraints)
+            return report
+
+        step(6, semantic)
+
+        grant = step(7, lambda: p.authorize(q, u))
+        plan = step(8, lambda: p.make_plan(q, grant))
+        if action != "validate":
+
+            def compile_query():
+                nonlocal stmt, compiled
+                stmt = compiler.build(plan, studio.resolver(q.dataset, u))
+                compiled = compiler.render(stmt)
+                return str(compiled)
+
+            stmt = compiled = None
+            step(9, compile_query)
+            step(10, lambda: compiled.params)
+            if action != "compile":
+                rows = step(11, lambda: executor.execute(stmt))
+                if action == "natural":
+                    route["executed"] = "query_" + q.dataset
+                    if key and route["source"] == "model":
+                        optimized.remember(key, call)
+                result["rows"] = rows
+                step(12, lambda: dict(operation=q.operation, rows=rows))
+    except Exception as err:
+        code = 403 if isinstance(err, p.Denied) else 422
+        if isinstance(err, ValidationError):
+            msg = "JSON không hợp lệ tại " + ", ".join(
+                ".".join(map(str, x["loc"])) for x in err.errors()[:3]
+            )
+        elif isinstance(err, (json.JSONDecodeError, UnicodeError, RecursionError)):
+            msg = "Không đọc được JSON."
+        elif isinstance(err, ValueError):
+            msg = str(err)
+        else:
+            msg = "Lỗi xử lý hoặc hết thời gian. Kiểm tra dữ liệu mẫu."
+            code = 500
+        stages[index].update(status="error", error=msg)
+        result["error"] = msg
+    result["cost"] = estimate(
+        result["provider"] if paid else "manual",
+        result.get("usage", {}),
+    )
+    result["ms"] = round((time.perf_counter() - start) * 1000, 3)
+    from fastapi.encoders import jsonable_encoder
+
+    return JSONResponse(jsonable_encoder(result, exclude_unset=True), status_code=code)
+
+
+@app.post("/api/query/{action}")
+async def query(action: str, user: str, request: Request):
+    start = time.perf_counter()
+    u = identity(user)
+    if action not in ("natural", "validate", "compile", "execute"):
+        raise HTTPException(404)
+    body = bytearray()
+    async for chunk in request.stream():
+        if len(body) + len(chunk) > 16384:
+            raise HTTPException(413, "Yêu cầu quá dài.")
+        body.extend(chunk)
+    return await run_in_threadpool(pipeline, action, u, body, start)
+
+
+if DIST.is_dir():
+    app.mount("/", StaticFiles(directory=DIST, html=True))

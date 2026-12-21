@@ -1,0 +1,21 @@
+{
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc --noEmit -p frontend && vite build frontend",
+    "dev": "vite frontend"
+  },
+  "dependencies": {
+    "react": "^19",
+    "react-dom": "^19",
+    "lucide-react": "^0.545",
+    "highlight.js": "^11"
+  },
+  "devDependencies": {
+    "vite": "^7",
+    "typescript": "^5",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "prettier": "^3"
+  }
+}

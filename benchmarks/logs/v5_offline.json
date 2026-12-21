@@ -1,0 +1,2817 @@
+[
+  {
+    "id": 1,
+    "correct": true,
+    "reason": "Đúng",
+    "status": 200,
+    "actual": 5.827272727272727,
+    "dsl": {
+      "dataset": "tuition",
+      "operation": "avg",
+      "scope": "my_homeroom",
+      "period": "current_semester",
+      "metric": "subject_average",
+      "subject": "english",
+      "filters": {
+        "logic": "AND",
+        "conditions": [
+          {
+            "field": "outstanding",
+            "operator": "gt",
+            "value": 0
+          }
+        ]
+      }
+    },
+    "changed": false,
+    "error": null
+  },
+  {
+    "id": 2,
+    "correct": true,
+    "reason": "Đúng",
+    "status": 200,
+    "actual": 44000000,
+    "dsl": {
+      "dataset": "tuition",
+      "operation": "sum",
+      "scope": "my_homeroom",
+      "period": "current_semester",
+      "metric": "paid",
+      "filters": {
+        "logic": "AND",
+        "conditions": [
+          {
+            "field": "late_count",
+            "operator": "gte",
+            "value": 3
+          },
+          {
+            "field": "behavior_score",
+            "operator": "lt",
+            "value": 85
+          }
+        ]
+      }
+    },
+    "changed": false,
+    "error": null
+  },
+  {
+    "id": 3,
+    "correct": true,
+    "reason": "Đúng",
+    "status": 200,
+    "actual": 6,
+    "dsl": {
+      "dataset": "tuition",
+      "operation": "count",
+      "scope": "my_homeroom",
+      "period": "current_semester",
+      "filters": {
+        "logic": "AND",
+        "conditions": [
+          {
+            "field": "outstanding",
+            "operator": "eq",
+            "value": 0
+          },
+          {
+            "field": "feedback_count",
+            "operator": "eq",
+            "value": 0
+          }
+        ]
+      }
+    },
+    "changed": false,
+    "error": null
+  },
+  {
+    "id": 4,
+    "correct": true,
+    "reason": "Đúng",
+    "status": 200,
+    "actual": 1500000,
+    "dsl": {
+      "dataset": "tuition",
+      "operation": "max",
+      "scope": "my_homeroom",
+      "period": "current_semester",
+      "metric": "outstanding",
+      "filters": {
+        "logic": "AND",
+        "conditions": [
+          {
+            "field": "absence_count",
+            "operator": "eq",
+            "value": 1
+          }
+        ]
+      }
+    },
+    "changed": false,
+    "error": null
+  },
+  {
+    "id": 5,
+    "correct": true,
+    "reason": "Đúng",
+    "status": 200,
+    "actual": 1,
+    "dsl": {
+      "dataset": "tuition",
+      "operation": "count",
+      "scope": "my_homeroom",
+      "period": "current_semester",
+      "filters": {
+        "logic": "AND",
+        "conditions": [
+          {
+            "field": "subject_average",
+            "subject": "math",
+            "operator": "gt",
+            "value": 6
+          },
+          {
+            "field": "subject_average",
+            "subject": "literature",
+            "operator": "lt",
+            "value": 6
+          },
+          {
+            "field": "outstanding",
+            "operator": "gt",
+            "value": 0
+          }
+        ]
+      }
+    },
+    "changed": true,
+    "error": null
+  },
+  {
+    "id": 6,
+    "correct": true,
+    "reason": "Đúng",
+    "status": 200,
+    "actual": 21,
+    "dsl": {
+      "dataset": "tuition",
+      "operation": "sum",
+      "scope": "my_homeroom",
+      "period": "current_semester",
+      "metric": "absence_count",
+      "filters": {
+        "logic": "AND",
+        "conditions": [
+          {
+            "field": "outstanding",
+            "operator": "eq",
+            "value": 500000
+          }
+        ]
+      }
+    },
+    "changed": false,
+    "error": null
+  },
+  {
+    "id": 7,
+    "correct": true,
+    "reason": "Đúng",
+    "status": 200,
+    "actual": 51,
+    "dsl": {
+      "dataset": "tuition",
+      "operation": "min",
+      "scope": "my_homeroom",
+      "period": "current_semester",
+      "metric": "behavior_score",
+      "filters": {
+        "logic": "AND",
+        "conditions": [
+          {
+            "field": "outstanding",
+            "operator": "eq",
+            "value": 0
+          }
+        ]
+      }
+    },
+    "changed": false,
+    "error": null
+  },
+  {
+    "id": 8,
+    "correct": true,
+    "reason": "Đúng",
+    "status": 200,
+    "actual": 6,
+    "dsl": {
+      "dataset": "student_performance",
+      "operation": "count",
+      "scope": "my_homeroom",
+      "period": "current_semester",
+      "filters": {
+        "logic": "AND",
+        "conditions": [
+          {
+            "field": "late_count",
+            "operator": "gt",
+            "value": 2
+          },
+          {
+            "field": "subject_average",
+            "subject": "english",
+            "operator": "gte",
+            "value": 7
+          }
+        ]
+      }
+    },
+    "changed": false,
+    "error": null
+  },
+  {
+    "id": 9,
+    "correct": true,
+    "reason": "Đúng",
+    "status": 200,
+    "actual": 6.746153846153846,
+    "dsl": {
+      "dataset": "student_performance",
+      "operation": "avg",
+      "scope": "my_homeroom",
+      "period": "current_semester",
+      "metric": "subject_average",
+      "subject": "math",
+      "filters": {
+        "logic": "AND",
+        "conditions": [
+          {
+            "field": "absence_count",
+            "operator": "gte",
+            "value": 3
+          },
+          {
+            "field": "feedback_count",
+            "operator": "gte",
+            "value": 1
+          }
+        ]
+      }
+    },
+    "changed": false,
+    "error": null
+  },
+  {
+    "id": 10,
+    "correct": true,
+    "reason": "Đúng",
+    "status": 200,
+    "actual": 7,
+    "dsl": {
+      "dataset": "tuition",
+      "operation": "count",
+      "scope": "my_homeroom",
+      "period": "current_semester",
+      "filters": {
+        "logic": "AND",
+        "conditions": [
+          {
+            "field": "subject_average",
+            "subject": "physics",
+            "operator": "lt",
+            "value": 5
+          },
+          {
+            "field": "outstanding",
+            "operator": "gte",
+            "value": 1000000
+          }
+        ]
+      }
+    },
+    "changed": false,
+    "error": null
+  },
+  {
+    "id": 11,
+    "correct": true,
+    "reason": "Đúng",
+    "status": 200,
+    "actual": 3,
+    "dsl": {
+      "dataset": "student_performance",
+      "operation": "sum",
+      "scope": "my_homeroom",
+      "period": "current_semester",
+      "metric": "feedback_count",
+      "filters": {
+        "logic": "AND",
+        "conditions": [
+          {
+            "field": "behavior_score",
+            "operator": "gte",
+            "value": 90
+          }
+        ]
+      }
+    },
+    "changed": false,
+    "error": null
+  },
+  {
+    "id": 12,
+    "correct": true,
+    "reason": "Đúng",
+    "status": 200,
+    "actual": 5,
+    "dsl": {
+      "dataset": "tuition",
+      "operation": "count",
+      "scope": "my_homeroom",
+      "period": "current_semester",
+      "filters": {
+        "logic": "AND",
+        "conditions": [
+          {
+            "field": "paid",
+            "operator": "gt",
+            "value": 2000000
+          },
+          {
+            "field": "late_count",
+            "operator": "eq",
+            "value": 2
+          }
+        ]
+      }
+    },
+    "changed": false,
+    "error": null
+  },
+  {
+    "id": 13,
+    "correct": true,
+    "reason": "Đúng",
+    "status": 200,
+    "actual": 5,
+    "dsl": {
+      "dataset": "student_performance",
+      "operation": "max",
+      "scope": "my_homeroom",
+      "period": "current_semester",
+      "metric": "absence_count",
+      "filters": {
+        "logic": "AND",
+        "conditions": [
+          {
+            "field": "subject_average",
+            "subject": "literature",
+            "operator": "gte",
+            "value": 7
+          }
+        ]
+      }
+    },
+    "changed": false,
+    "error": null
+  },
+  {
+    "id": 14,
+    "correct": true,
+    "reason": "Đúng",
+    "status": 200,
+    "actual": 1,
+    "dsl": {
+      "dataset": "tuition",
+      "operation": "count",
+      "scope": "my_homeroom",
+      "period": "current_semester",
+      "filters": {
+        "logic": "AND",
+        "conditions": [
+          {
+            "field": "late_count",
+            "operator": "eq",
+            "value": 0
+          },
+          {
+            "field": "outstanding",
+            "operator": "eq",
+            "value": 1500000
+          }
+        ]
+      }
+    },
+    "changed": false,
+    "error": null
+  },
+  {
+    "id": 15,
+    "correct": true,
+    "reason": "Đúng",
+    "status": 200,
+    "actual": 7.090476190476191,
+    "dsl": {
+      "dataset": "tuition",
+      "operation": "avg",
+      "scope": "my_homeroom",
+      "period": "current_semester",
+      "metric": "overall_average",
+      "filters": {
+        "logic": "AND",
+        "conditions": [
+          {
+            "field": "feedback_count",
+            "operator": "eq",
+            "value": 2
+          },
+          {
+            "field": "outstanding",
+            "operator": "eq",
+            "value": 0
+          }
+        ]
+      }
+    },
+    "changed": false,
+    "error": null
+  },
+  {
+    "id": 16,
+    "correct": true,
+    "reason": "Đúng",
+    "status": 200,
+    "actual": 47600000,
+    "dsl": {
+      "dataset": "tuition",
+      "operation": "sum",
+      "scope": "my_homeroom",
+      "period": "current_semester",
+      "metric": "due",
+      "filters": {
+        "logic": "AND",
+        "conditions": [
+          {
+            "field": "subject_average",
+            "subject": "chemistry",
+            "operator": "gte",
+            "value": 6.5
+          }
+        ]
+      }
+    },
+    "changed": false,
+    "error": null
+  },
+  {
+    "id": 17,
+    "correct": true,
+    "reason": "Đúng",
+    "status": 200,
+    "actual": 1,
+    "dsl": {
+      "dataset": "tuition",
+      "operation": "count",
+      "scope": "my_homeroom",
+      "period": "current_semester",
+      "filters": {
+        "logic": "AND",
+        "conditions": [
+          {
+            "field": "subject_average",
+            "subject": "math",
+            "operator": "eq",
+            "value": 0
+          },
+          {
+            "field": "absence_count",
+            "operator": "gt",
+            "value": 0
+          },
+          {
+            "field": "outstanding",
+            "operator": "gt",
+            "value": 0
+          }
+        ]
+      }
+    },
+    "changed": false,
+    "error": null
+  },
+  {
+    "id": 18,
+    "correct": true,
+    "reason": "Đúng",
+    "status": 200,
+    "actual": 1900000,
+    "dsl": {
+      "dataset": "tuition",
+      "operation": "min",
+      "scope": "my_homeroom",
+      "period": "current_semester",
+      "metric": "paid",
+      "filters": {
+        "logic": "AND",
+        "conditions": [
+          {
+            "field": "behavior_score",
+            "operator": "lt",
+            "value": 70
+          }
+        ]
+      }
+    },
+    "changed": false,
+    "error": null
+  },
+  {
+    "id": 19,
+    "correct": true,
+    "reason": "Đúng",
+    "status": 200,
+    "actual": 4,
+    "dsl": {
+      "dataset": "tuition",
+      "operation": "count",
+      "scope": "my_homeroom",
+      "period": "current_semester",
+      "filters": {
+        "logic": "AND",
+        "conditions": [
+          {
+            "field": "absence_count",
+            "operator": "between",
+            "value": [
+              1,
+              3
+            ]
+          },
+          {
+            "field": "late_count",
+            "operator": "gte",
+            "value": 2
+          },
+          {
+            "field": "outstanding",
+            "operator": "gt",
+            "value": 0
+          }
+        ]
+      }
+    },
+    "changed": false,
+    "error": null
+  },
+  {
+    "id": 20,
+    "correct": true,
+    "reason": "Đúng",
+    "status": 200,
+    "actual": 3500000,
+    "dsl": {
+      "dataset": "tuition",
+      "operation": "sum",
+      "scope": "my_homeroom",
+      "period": "current_semester",
+      "metric": "outstanding",
+      "filters": {
+        "logic": "AND",
+        "conditions": [
+          {
+            "field": "subject_average",
+            "subject": "math",
+            "operator": "is_null"
+          }
+        ]
+      }
+    },
+    "changed": false,
+    "error": null
+  },
+  {
+    "id": 21,
+    "correct": true,
+    "reason": "Đúng",
+    "status": 200,
+    "actual": 24,
+    "dsl": {
+      "dataset": "tuition",
+      "operation": "count",
+      "scope": "my_homeroom",
+      "period": "current_semester",
+      "filters": {
+        "logic": "AND",
+        "conditions": [
+          {
+            "field": "outstanding",
+            "operator": "gt",
+            "value": 0
+          }
+        ]
+      }
+    },
+    "changed": false,
+    "error": null
+  },
+  {
+    "id": 22,
+    "correct": true,
+    "reason": "Đúng",
+    "status": 200,
+    "actual": 29,
+    "dsl": {
+      "dataset": "student_attendance",
+      "operation": "count",
+      "scope": "my_homeroom",
+      "period": "current_semester",
+      "filters": {
+        "logic": "AND",
+        "conditions": [
+          {
+            "field": "late_count",
+            "operator": "gt",
+            "value": 0
+          }
+        ]
+      }
+    },
+    "changed": false,
+    "error": null
+  },
+  {
+    "id": 23,
+    "correct": true,
+    "reason": "Đúng",
+    "status": 200,
+    "actual": 29,
+    "dsl": {
+      "dataset": "teacher_feedback",
+      "operation": "count",
+      "scope": "my_homeroom",
+      "period": "current_semester",
+      "filters": {
+        "logic": "AND",
+        "conditions": [
+          {
+            "field": "feedback_count",
+            "operator": "gt",
+            "value": 0
+          }
+        ]
+      }
+    },
+    "changed": false,
+    "error": null
+  },
+  {
+    "id": 24,
+    "correct": true,
+    "reason": "Đúng",
+    "status": 200,
+    "actual": 17,
+    "dsl": {
+      "dataset": "student_performance",
+      "operation": "count",
+      "scope": "my_homeroom",
+      "period": "current_semester",
+      "filters": {
+        "logic": "AND",
+        "conditions": [
+          {
+            "field": "subject_average",
+            "subject": "math",
+            "operator": "is_not_null"
+          },
+          {
+            "field": "subject_average",
+            "subject": "math",
+            "operator": "gte",
+            "value": 6
+          }
+        ]
+      }
+    },
+    "changed": false,
+    "error": null
+  },
+  {
+    "id": 25,
+    "correct": true,
+    "reason": "Đúng",
+    "status": 200,
+    "actual": 54400000,
+    "dsl": {
+      "dataset": "tuition",
+      "operation": "sum",
+      "scope": "my_homeroom",
+      "period": "current_semester",
+      "metric": "paid",
+      "filters": {
+        "logic": "AND",
+        "conditions": [
+          {
+            "field": "outstanding",
+            "operator": "eq",
+            "value": 0
+          }
+        ]
+      }
+    },
+    "changed": false,
+    "error": null
+  },
+  {
+    "id": 26,
+    "correct": true,
+    "reason": "Đúng",
+    "status": 200,
+    "actual": 34,
+    "dsl": {
+      "dataset": "student_attendance",
+      "operation": "count",
+      "scope": "my_homeroom",
+      "period": "current_semester",
+      "filters": {
+        "logic": "AND",
+        "conditions": [
+          {
+            "field": "absence_count",
+            "operator": "gt",
+            "value": 0
+          }
+        ]
+      }
+    },
+    "changed": false,
+    "error": null
+  },
+  {
+    "id": 27,
+    "correct": true,
+    "reason": "Đúng",
+    "status": 200,
+    "actual": 27,
+    "dsl": {
+      "dataset": "student_performance",
+      "operation": "count",
+      "scope": "my_homeroom",
+      "period": "current_semester",
+      "filters": {
+        "logic": "AND",
+        "conditions": [
+          {
+            "field": "subject_average",
+            "subject": "english",
+            "operator": "is_not_null"
+          },
+          {
+            "field": "subject_average",
+            "subject": "english",
+            "operator": "lt",
+            "value": 7
+          }
+        ]
+      }
+    },
+    "changed": false,
+    "error": null
+  },
+  {
+    "id": 28,
+    "correct": true,
+    "reason": "Đúng",
+    "status": 200,
+    "actual": 29,
+    "dsl": {
+      "dataset": "student_attendance",
+      "operation": "count",
+      "scope": "my_homeroom",
+      "period": "current_semester",
+      "filters": {
+        "logic": "AND",
+        "conditions": [
+          {
+            "field": "late_count",
+            "operator": "gt",
+            "value": 0
+          }
+        ]
+      }
+    },
+    "changed": false,
+    "error": null
+  },
+  {
+    "id": 29,
+    "correct": true,
+    "reason": "Đúng",
+    "status": 200,
+    "actual": 20000000,
+    "dsl": {
+      "dataset": "tuition",
+      "operation": "sum",
+      "scope": "my_homeroom",
+      "period": "current_semester",
+      "metric": "outstanding",
+      "filters": {
+        "logic": "AND",
+        "conditions": [
+          {
+            "field": "outstanding",
+            "operator": "gt",
+            "value": 500000
+          }
+        ]
+      }
+    },
+    "changed": false,
+    "error": null
+  },
+  {
+    "id": 30,
+    "correct": true,
+    "reason": "Đúng",
+    "status": 200,
+    "actual": 39,
+    "dsl": {
+      "dataset": "student_performance",
+      "operation": "count",
+      "scope": "my_homeroom",
+      "period": "current_semester",
+      "filters": {
+        "logic": "AND",
+        "conditions": [
+          {
+            "field": "subject_average",
+            "subject": "physics",
+            "operator": "is_not_null"
+          }
+        ]
+      }
+    },
+    "changed": false,
+    "error": null
+  },
+  {
+    "id": 31,
+    "correct": true,
+    "reason": "Đúng",
+    "status": 200,
+    "actual": 19,
+    "dsl": {
+      "dataset": "tuition",
+      "operation": "count",
+      "scope": "my_homeroom",
+      "period": "current_semester",
+      "filters": {
+        "logic": "AND",
+        "conditions": [
+          {
+            "field": "outstanding",
+            "operator": "gt",
+            "value": 0
+          },
+          {
+            "field": "absence_count",
+            "operator": "gt",
+            "value": 0
+          }
+        ]
+      }
+    },
+    "changed": false,
+    "error": null
+  },
+  {
+    "id": 32,
+    "correct": true,
+    "reason": "Đúng",
+    "status": 200,
+    "actual": 19500000,
+    "dsl": {
+      "dataset": "tuition",
+      "operation": "sum",
+      "scope": "my_homeroom",
+      "period": "current_semester",
+      "metric": "outstanding",
+      "filters": {
+        "logic": "AND",
+        "conditions": [
+          {
+            "field": "feedback_count",
+            "operator": "gt",
+            "value": 0
+          }
+        ]
+      }
+    },
+    "changed": false,
+    "error": null
+  },
+  {
+    "id": 33,
+    "correct": true,
+    "reason": "Đúng",
+    "status": 200,
+    "actual": 9,
+    "dsl": {
+      "dataset": "student_behavior",
+      "operation": "count",
+      "scope": "my_homeroom",
+      "period": "current_semester",
+      "filters": {
+        "logic": "AND",
+        "conditions": [
+          {
+            "field": "behavior_score",
+            "operator": "gt",
+            "value": 80
+          }
+        ]
+      }
+    },
+    "changed": false,
+    "error": null
+  },
+  {
+    "id": 34,
+    "correct": true,
+    "reason": "Đúng",
+    "status": 200,
+    "actual": 35,
+    "dsl": {
+      "dataset": "student_attendance",
+      "operation": "count",
+      "scope": "my_homeroom",
+      "period": "current_semester",
+      "filters": {
+        "logic": "OR",
+        "conditions": [
+          {
+            "field": "absence_count",
+            "operator": "ne",
+            "value": 0
+          },
+          {
+            "field": "late_count",
+            "operator": "ne",
+            "value": 0
+          }
+        ]
+      }
+    },
+    "changed": false,
+    "error": null
+  },
+  {
+    "id": 35,
+    "correct": true,
+    "reason": "Đúng",
+    "status": 200,
+    "actual": 5.4,
+    "dsl": {
+      "dataset": "student_performance",
+      "operation": "min",
+      "scope": "my_homeroom",
+      "period": "current_semester",
+      "metric": "subject_average",
+      "subject": "math",
+      "filters": {
+        "logic": "AND",
+        "conditions": [
+          {
+            "field": "subject_average",
+            "subject": "math",
+            "operator": "is_not_null"
+          },
+          {
+            "field": "subject_average",
+            "subject": "math",
+            "operator": "gte",
+            "value": 5
+          }
+        ]
+      }
+    },
+    "changed": false,
+    "error": null
+  },
+  {
+    "id": 36,
+    "correct": true,
+    "reason": "Đúng",
+    "status": 200,
+    "actual": 8,
+    "dsl": {
+      "dataset": "tuition",
+      "operation": "count",
+      "scope": "my_homeroom",
+      "period": "current_semester",
+      "filters": {
+        "logic": "AND",
+        "conditions": [
+          {
+            "field": "outstanding",
+            "operator": "eq",
+            "value": 500000
+          }
+        ]
+      }
+    },
+    "changed": false,
+    "error": null
+  },
+  {
+    "id": 37,
+    "correct": true,
+    "reason": "Đúng",
+    "status": 200,
+    "actual": 24,
+    "dsl": {
+      "dataset": "tuition",
+      "operation": "count",
+      "scope": "my_homeroom",
+      "period": "current_semester",
+      "filters": {
+        "logic": "AND",
+        "conditions": [
+          {
+            "field": "outstanding",
+            "operator": "gt",
+            "value": 100000
+          }
+        ]
+      }
+    },
+    "changed": false,
+    "error": null
+  },
+  {
+    "id": 38,
+    "correct": true,
+    "reason": "Đúng",
+    "status": 200,
+    "actual": 18,
+    "dsl": {
+      "dataset": "student_attendance",
+      "operation": "count",
+      "scope": "my_homeroom",
+      "period": "current_semester",
+      "filters": {
+        "logic": "AND",
+        "conditions": [
+          {
+            "field": "late_count",
+            "operator": "gte",
+            "value": 3
+          }
+        ]
+      }
+    },
+    "changed": false,
+    "error": null
+  },
+  {
+    "id": 39,
+    "correct": true,
+    "reason": "Đúng",
+    "status": 200,
+    "actual": 10.0,
+    "dsl": {
+      "dataset": "student_performance",
+      "operation": "max",
+      "scope": "my_homeroom",
+      "period": "current_semester",
+      "metric": "subject_average",
+      "subject": "math"
+    },
+    "changed": false,
+    "error": null
+  },
+  {
+    "id": 40,
+    "correct": true,
+    "reason": "Đúng",
+    "status": 200,
+    "actual": 11,
+    "dsl": {
+      "dataset": "teacher_feedback",
+      "operation": "count",
+      "scope": "my_homeroom",
+      "period": "current_semester",
+      "filters": {
+        "logic": "AND",
+        "conditions": [
+          {
+            "field": "feedback_count",
+            "operator": "eq",
+            "value": 0
+          }
+        ]
+      }
+    },
+    "changed": false,
+    "error": null
+  },
+  {
+    "id": 41,
+    "correct": true,
+    "reason": "Đúng",
+    "status": 200,
+    "actual": 24000000,
+    "dsl": {
+      "dataset": "tuition",
+      "operation": "sum",
+      "scope": "my_homeroom",
+      "period": "current_semester",
+      "metric": "outstanding",
+      "filters": {
+        "logic": "AND",
+        "conditions": [
+          {
+            "field": "outstanding",
+            "operator": "gt",
+            "value": 0
+          }
+        ]
+      }
+    },
+    "changed": false,
+    "error": null
+  },
+  {
+    "id": 42,
+    "correct": true,
+    "reason": "Đúng",
+    "status": 200,
+    "actual": 3,
+    "dsl": {
+      "dataset": "student_performance",
+      "operation": "count",
+      "scope": "my_homeroom",
+      "period": "current_semester",
+      "filters": {
+        "logic": "AND",
+        "conditions": [
+          {
+            "field": "subject_average",
+            "subject": "math",
+            "operator": "lt",
+            "value": 4.5
+          },
+          {
+            "field": "behavior_score",
+            "operator": "gte",
+            "value": 80
+          }
+        ]
+      }
+    },
+    "changed": false,
+    "error": null
+  },
+  {
+    "id": 43,
+    "correct": true,
+    "reason": "Đúng",
+    "status": 200,
+    "actual": 6,
+    "dsl": {
+      "dataset": "student_attendance",
+      "operation": "count",
+      "scope": "my_homeroom",
+      "period": "current_semester",
+      "filters": {
+        "logic": "AND",
+        "conditions": [
+          {
+            "field": "absence_count",
+            "operator": "eq",
+            "value": 0
+          }
+        ]
+      }
+    },
+    "changed": false,
+    "error": null
+  },
+  {
+    "id": 44,
+    "correct": true,
+    "reason": "Đúng",
+    "status": 200,
+    "actual": 8,
+    "dsl": {
+      "dataset": "tuition",
+      "operation": "count",
+      "scope": "my_homeroom",
+      "period": "current_semester",
+      "filters": {
+        "logic": "AND",
+        "conditions": [
+          {
+            "field": "outstanding",
+            "operator": "eq",
+            "value": 1500000
+          }
+        ]
+      }
+    },
+    "changed": false,
+    "error": null
+  },
+  {
+    "id": 45,
+    "correct": true,
+    "reason": "Đúng",
+    "status": 200,
+    "actual": 10.0,
+    "dsl": {
+      "dataset": "student_performance",
+      "operation": "max",
+      "scope": "my_homeroom",
+      "period": "current_semester",
+      "metric": "subject_average",
+      "subject": "math",
+      "filters": {
+        "logic": "AND",
+        "conditions": [
+          {
+            "field": "absence_count",
+            "operator": "gte",
+            "value": 4
+          }
+        ]
+      }
+    },
+    "changed": false,
+    "error": null
+  },
+  {
+    "id": 46,
+    "correct": true,
+    "reason": "Đúng",
+    "status": 200,
+    "actual": 60800000,
+    "dsl": {
+      "dataset": "tuition",
+      "operation": "sum",
+      "scope": "my_homeroom",
+      "period": "current_semester",
+      "metric": "paid",
+      "filters": {
+        "logic": "AND",
+        "conditions": [
+          {
+            "field": "late_count",
+            "operator": "lte",
+            "value": 2
+          }
+        ]
+      }
+    },
+    "changed": false,
+    "error": null
+  },
+  {
+    "id": 47,
+    "correct": true,
+    "reason": "Đúng",
+    "status": 200,
+    "actual": 12,
+    "dsl": {
+      "dataset": "student_performance",
+      "operation": "count",
+      "scope": "my_homeroom",
+      "period": "current_semester",
+      "filters": {
+        "logic": "AND",
+        "conditions": [
+          {
+            "field": "subject_average",
+            "subject": "english",
+            "operator": "lt",
+            "value": 5
+          }
+        ]
+      }
+    },
+    "changed": false,
+    "error": null
+  },
+  {
+    "id": 48,
+    "correct": true,
+    "reason": "Đúng",
+    "status": 200,
+    "actual": 50,
+    "dsl": {
+      "dataset": "student_behavior",
+      "operation": "min",
+      "scope": "my_homeroom",
+      "period": "current_semester",
+      "metric": "behavior_score"
+    },
+    "changed": false,
+    "error": null
+  },
+  {
+    "id": 49,
+    "correct": true,
+    "reason": "Đúng",
+    "status": 200,
+    "actual": 32,
+    "dsl": {
+      "dataset": "tuition",
+      "operation": "count",
+      "scope": "my_homeroom",
+      "period": "current_semester",
+      "filters": {
+        "logic": "AND",
+        "conditions": [
+          {
+            "field": "paid",
+            "operator": "gte",
+            "value": 2400000
+          }
+        ]
+      }
+    },
+    "changed": false,
+    "error": null
+  },
+  {
+    "id": 50,
+    "correct": true,
+    "reason": "Đúng",
+    "status": 200,
+    "actual": 16,
+    "dsl": {
+      "dataset": "tuition",
+      "operation": "count",
+      "scope": "my_homeroom",
+      "period": "current_semester",
+      "filters": {
+        "logic": "OR",
+        "conditions": [
+          {
+            "field": "outstanding",
+            "operator": "eq",
+            "value": 500000
+          },
+          {
+            "field": "outstanding",
+            "operator": "eq",
+            "value": 1500000
+          }
+        ]
+      }
+    },
+    "changed": false,
+    "error": null
+  },
+  {
+    "id": 51,
+    "correct": true,
+    "reason": "Đúng",
+    "status": 200,
+    "actual": 8,
+    "dsl": {
+      "dataset": "tuition",
+      "operation": "count",
+      "scope": "my_homeroom",
+      "period": "current_semester",
+      "filters": {
+        "logic": "AND",
+        "conditions": [
+          {
+            "field": "outstanding",
+            "operator": "gt",
+            "value": 0
+          },
+          {
+            "field": "outstanding",
+            "operator": "lt",
+            "value": 1000000
+          }
+        ]
+      }
+    },
+    "changed": false,
+    "error": null
+  },
+  {
+    "id": 52,
+    "correct": true,
+    "reason": "Đúng",
+    "status": 200,
+    "actual": 6,
+    "dsl": {
+      "dataset": "student_attendance",
+      "operation": "count",
+      "scope": "my_homeroom",
+      "period": "current_semester",
+      "filters": {
+        "logic": "AND",
+        "conditions": [
+          {
+            "field": "late_count",
+            "operator": "eq",
+            "value": 1
+          }
+        ]
+      }
+    },
+    "changed": false,
+    "error": null
+  },
+  {
+    "id": 53,
+    "correct": true,
+    "reason": "Đúng",
+    "status": 200,
+    "actual": 112000000,
+    "dsl": {
+      "dataset": "tuition",
+      "operation": "sum",
+      "scope": "my_homeroom",
+      "period": "current_semester",
+      "metric": "paid"
+    },
+    "changed": false,
+    "error": null
+  },
+  {
+    "id": 54,
+    "correct": true,
+    "reason": "Đúng",
+    "status": 200,
+    "actual": 8,
+    "dsl": {
+      "dataset": "student_attendance",
+      "operation": "count",
+      "scope": "my_homeroom",
+      "period": "current_semester",
+      "filters": {
+        "logic": "AND",
+        "conditions": [
+          {
+            "field": "absence_count",
+            "operator": "gte",
+            "value": 5
+          }
+        ]
+      }
+    },
+    "changed": false,
+    "error": null
+  },
+  {
+    "id": 55,
+    "correct": true,
+    "reason": "Đúng",
+    "status": 200,
+    "actual": 10,
+    "dsl": {
+      "dataset": "student_performance",
+      "operation": "count",
+      "scope": "my_homeroom",
+      "period": "current_semester",
+      "filters": {
+        "logic": "AND",
+        "conditions": [
+          {
+            "field": "subject_average",
+            "subject": "math",
+            "operator": "gt",
+            "value": 8
+          }
+        ]
+      }
+    },
+    "changed": false,
+    "error": null
+  },
+  {
+    "id": 56,
+    "correct": true,
+    "reason": "Đúng",
+    "status": 200,
+    "actual": 16,
+    "dsl": {
+      "dataset": "tuition",
+      "operation": "count",
+      "scope": "my_homeroom",
+      "period": "current_semester",
+      "filters": {
+        "logic": "AND",
+        "conditions": [
+          {
+            "field": "outstanding",
+            "operator": "eq",
+            "value": 0
+          }
+        ]
+      }
+    },
+    "changed": false,
+    "error": null
+  },
+  {
+    "id": 57,
+    "correct": true,
+    "reason": "Đúng",
+    "status": 200,
+    "actual": 7,
+    "dsl": {
+      "dataset": "student_attendance",
+      "operation": "max",
+      "scope": "my_homeroom",
+      "period": "current_semester",
+      "metric": "absence_count"
+    },
+    "changed": false,
+    "error": null
+  },
+  {
+    "id": 58,
+    "correct": true,
+    "reason": "Đúng",
+    "status": 200,
+    "actual": 12000000,
+    "dsl": {
+      "dataset": "tuition",
+      "operation": "sum",
+      "scope": "my_homeroom",
+      "period": "current_semester",
+      "metric": "outstanding",
+      "filters": {
+        "logic": "AND",
+        "conditions": [
+          {
+            "field": "outstanding",
+            "operator": "gt",
+            "value": 1000000
+          }
+        ]
+      }
+    },
+    "changed": false,
+    "error": null
+  },
+  {
+    "id": 59,
+    "correct": true,
+    "reason": "Đúng",
+    "status": 200,
+    "actual": 16,
+    "dsl": {
+      "dataset": "teacher_feedback",
+      "operation": "count",
+      "scope": "my_homeroom",
+      "period": "current_semester",
+      "filters": {
+        "logic": "AND",
+        "conditions": [
+          {
+            "field": "feedback_count",
+            "operator": "eq",
+            "value": 3
+          }
+        ]
+      }
+    },
+    "changed": false,
+    "error": null
+  },
+  {
+    "id": 60,
+    "correct": true,
+    "reason": "Đúng",
+    "status": 200,
+    "actual": 28,
+    "dsl": {
+      "dataset": "student_attendance",
+      "operation": "count",
+      "scope": "my_homeroom",
+      "period": "current_semester",
+      "filters": {
+        "logic": "AND",
+        "conditions": [
+          {
+            "field": "absence_count",
+            "operator": "gte",
+            "value": 1
+          },
+          {
+            "field": "late_count",
+            "operator": "gte",
+            "value": 1
+          }
+        ]
+      }
+    },
+    "changed": false,
+    "error": null
+  },
+  {
+    "id": 61,
+    "correct": true,
+    "reason": "Đúng",
+    "status": 200,
+    "actual": 14,
+    "dsl": {
+      "dataset": "student_performance",
+      "operation": "count",
+      "scope": "my_homeroom",
+      "period": "current_semester",
+      "filters": {
+        "logic": "AND",
+        "conditions": [
+          {
+            "field": "subject_average",
+            "subject": "literature",
+            "operator": "between",
+            "value": [
+              5,
+              7
+            ]
+          }
+        ]
+      }
+    },
+    "changed": false,
+    "error": null
+  },
+  {
+    "id": 62,
+    "correct": true,
+    "reason": "Đúng",
+    "status": 200,
+    "actual": 4.288888888888889,
+    "dsl": {
+      "dataset": "student_performance",
+      "operation": "avg",
+      "scope": "my_homeroom",
+      "period": "current_semester",
+      "metric": "subject_average",
+      "subject": "math",
+      "filters": {
+        "logic": "AND",
+        "conditions": [
+          {
+            "field": "late_count",
+            "operator": "eq",
+            "value": 0
+          }
+        ]
+      }
+    },
+    "changed": false,
+    "error": null
+  },
+  {
+    "id": 63,
+    "correct": true,
+    "reason": "Đúng",
+    "status": 200,
+    "actual": 16,
+    "dsl": {
+      "dataset": "tuition",
+      "operation": "count",
+      "scope": "my_homeroom",
+      "period": "current_semester",
+      "filters": {
+        "logic": "AND",
+        "conditions": [
+          {
+            "field": "outstanding",
+            "operator": "gt",
+            "value": 0
+          },
+          {
+            "field": "feedback_count",
+            "operator": "gt",
+            "value": 1
+          }
+        ]
+      }
+    },
+    "changed": false,
+    "error": null
+  },
+  {
+    "id": 64,
+    "correct": true,
+    "reason": "Đúng",
+    "status": 200,
+    "actual": 115,
+    "dsl": {
+      "dataset": "student_attendance",
+      "operation": "sum",
+      "scope": "my_homeroom",
+      "period": "current_semester",
+      "metric": "absence_count"
+    },
+    "changed": false,
+    "error": null
+  },
+  {
+    "id": 65,
+    "correct": true,
+    "reason": "Đúng",
+    "status": 200,
+    "actual": 8,
+    "dsl": {
+      "dataset": "tuition",
+      "operation": "count",
+      "scope": "my_homeroom",
+      "period": "current_semester",
+      "filters": {
+        "logic": "AND",
+        "conditions": [
+          {
+            "field": "paid",
+            "operator": "lt",
+            "value": 2000000
+          }
+        ]
+      }
+    },
+    "changed": false,
+    "error": null
+  },
+  {
+    "id": 66,
+    "correct": true,
+    "reason": "Đúng",
+    "status": 200,
+    "actual": 9,
+    "dsl": {
+      "dataset": "student_performance",
+      "operation": "count",
+      "scope": "my_homeroom",
+      "period": "current_semester",
+      "filters": {
+        "logic": "AND",
+        "conditions": [
+          {
+            "field": "subject_average",
+            "subject": "math",
+            "operator": "gt",
+            "value": 7
+          },
+          {
+            "logic": "OR",
+            "conditions": [
+              {
+                "field": "late_count",
+                "operator": "gt",
+                "value": 2
+              },
+              {
+                "field": "absence_count",
+                "operator": "eq",
+                "value": 1
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "changed": false,
+    "error": null
+  },
+  {
+    "id": 67,
+    "correct": true,
+    "reason": "Đúng",
+    "status": 200,
+    "actual": 13,
+    "dsl": {
+      "dataset": "tuition",
+      "operation": "count",
+      "scope": "my_homeroom",
+      "period": "current_semester",
+      "filters": {
+        "logic": "AND",
+        "conditions": [
+          {
+            "field": "outstanding",
+            "operator": "gte",
+            "value": 1000000
+          },
+          {
+            "logic": "OR",
+            "conditions": [
+              {
+                "field": "behavior_score",
+                "operator": "lt",
+                "value": 75
+              },
+              {
+                "field": "feedback_count",
+                "operator": "gt",
+                "value": 1
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "changed": false,
+    "error": null
+  },
+  {
+    "id": 68,
+    "correct": true,
+    "reason": "Đúng",
+    "status": 200,
+    "actual": 10000000,
+    "dsl": {
+      "dataset": "tuition",
+      "operation": "sum",
+      "scope": "my_homeroom",
+      "period": "current_semester",
+      "metric": "outstanding",
+      "filters": {
+        "logic": "OR",
+        "conditions": [
+          {
+            "logic": "AND",
+            "conditions": [
+              {
+                "field": "subject_average",
+                "subject": "math",
+                "operator": "lt",
+                "value": 4
+              },
+              {
+                "field": "absence_count",
+                "operator": "gt",
+                "value": 0
+              }
+            ]
+          },
+          {
+            "logic": "AND",
+            "conditions": [
+              {
+                "field": "subject_average",
+                "subject": "english",
+                "operator": "gt",
+                "value": 8
+              },
+              {
+                "field": "late_count",
+                "operator": "gt",
+                "value": 0
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "changed": false,
+    "error": null
+  },
+  {
+    "id": 69,
+    "correct": true,
+    "reason": "Đúng",
+    "status": 200,
+    "actual": 8,
+    "dsl": {
+      "dataset": "tuition",
+      "operation": "count",
+      "scope": "my_homeroom",
+      "period": "current_semester",
+      "filters": {
+        "logic": "OR",
+        "conditions": [
+          {
+            "logic": "AND",
+            "conditions": [
+              {
+                "field": "outstanding",
+                "operator": "eq",
+                "value": 0
+              },
+              {
+                "field": "absence_count",
+                "operator": "eq",
+                "value": 0
+              }
+            ]
+          },
+          {
+            "logic": "AND",
+            "conditions": [
+              {
+                "field": "outstanding",
+                "operator": "gt",
+                "value": 0
+              },
+              {
+                "field": "late_count",
+                "operator": "eq",
+                "value": 0
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "changed": false,
+    "error": null
+  },
+  {
+    "id": 70,
+    "correct": true,
+    "reason": "Đúng",
+    "status": 200,
+    "actual": 6.673684210526315,
+    "dsl": {
+      "dataset": "student_performance",
+      "operation": "avg",
+      "scope": "my_homeroom",
+      "period": "current_semester",
+      "metric": "subject_average",
+      "subject": "math",
+      "filters": {
+        "logic": "OR",
+        "conditions": [
+          {
+            "field": "absence_count",
+            "operator": "gte",
+            "value": 3
+          },
+          {
+            "logic": "AND",
+            "conditions": [
+              {
+                "field": "late_count",
+                "operator": "gt",
+                "value": 0
+              },
+              {
+                "field": "feedback_count",
+                "operator": "eq",
+                "value": 0
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "changed": false,
+    "error": null
+  },
+  {
+    "id": 71,
+    "correct": true,
+    "reason": "Đúng",
+    "status": 200,
+    "actual": 5,
+    "dsl": {
+      "dataset": "student_performance",
+      "operation": "count",
+      "scope": "my_homeroom",
+      "period": "current_semester",
+      "filters": {
+        "logic": "AND",
+        "conditions": [
+          {
+            "field": "behavior_score",
+            "operator": "gte",
+            "value": 80
+          },
+          {
+            "logic": "OR",
+            "conditions": [
+              {
+                "field": "subject_average",
+                "subject": "math",
+                "operator": "lt",
+                "value": 5
+              },
+              {
+                "field": "subject_average",
+                "subject": "english",
+                "operator": "lt",
+                "value": 5
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "changed": false,
+    "error": null
+  },
+  {
+    "id": 72,
+    "correct": true,
+    "reason": "Đúng",
+    "status": 200,
+    "actual": 3,
+    "dsl": {
+      "dataset": "student_attendance",
+      "operation": "count",
+      "scope": "my_homeroom",
+      "period": "current_semester",
+      "filters": {
+        "logic": "AND",
+        "conditions": [
+          {
+            "field": "absence_count",
+            "operator": "in",
+            "value": [
+              1,
+              3
+            ]
+          },
+          {
+            "field": "late_count",
+            "operator": "in",
+            "value": [
+              0,
+              2
+            ]
+          }
+        ]
+      }
+    },
+    "changed": false,
+    "error": null
+  },
+  {
+    "id": 73,
+    "correct": true,
+    "reason": "Đúng",
+    "status": 200,
+    "actual": 31700000,
+    "dsl": {
+      "dataset": "tuition",
+      "operation": "sum",
+      "scope": "my_homeroom",
+      "period": "current_semester",
+      "metric": "paid",
+      "filters": {
+        "logic": "AND",
+        "conditions": [
+          {
+            "field": "outstanding",
+            "operator": "gt",
+            "value": 0
+          },
+          {
+            "logic": "OR",
+            "conditions": [
+              {
+                "field": "subject_average",
+                "subject": "math",
+                "operator": "lt",
+                "value": 5
+              },
+              {
+                "field": "subject_average",
+                "subject": "math",
+                "operator": "is_null"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "changed": false,
+    "error": null
+  },
+  {
+    "id": 74,
+    "correct": true,
+    "reason": "Đúng",
+    "status": 200,
+    "actual": 19,
+    "dsl": {
+      "dataset": "tuition",
+      "operation": "count",
+      "scope": "my_homeroom",
+      "period": "current_semester",
+      "filters": {
+        "logic": "OR",
+        "conditions": [
+          {
+            "logic": "AND",
+            "conditions": [
+              {
+                "field": "outstanding",
+                "operator": "gt",
+                "value": 0
+              },
+              {
+                "field": "late_count",
+                "operator": "eq",
+                "value": 0
+              }
+            ]
+          },
+          {
+            "logic": "AND",
+            "conditions": [
+              {
+                "field": "late_count",
+                "operator": "gt",
+                "value": 0
+              },
+              {
+                "field": "outstanding",
+                "operator": "eq",
+                "value": 0
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "changed": false,
+    "error": null
+  },
+  {
+    "id": 75,
+    "correct": true,
+    "reason": "Đúng",
+    "status": 200,
+    "actual": 10,
+    "dsl": {
+      "dataset": "student_performance",
+      "operation": "count",
+      "scope": "my_homeroom",
+      "period": "current_semester",
+      "filters": {
+        "logic": "AND",
+        "conditions": [
+          {
+            "field": "absence_count",
+            "operator": "gt",
+            "value": 2
+          },
+          {
+            "logic": "OR",
+            "conditions": [
+              {
+                "field": "subject_average",
+                "subject": "math",
+                "operator": "gte",
+                "value": 8
+              },
+              {
+                "logic": "AND",
+                "conditions": [
+                  {
+                    "field": "subject_average",
+                    "subject": "literature",
+                    "operator": "gt",
+                    "value": 6
+                  },
+                  {
+                    "field": "subject_average",
+                    "subject": "english",
+                    "operator": "gt",
+                    "value": 7
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "changed": false,
+    "error": null
+  },
+  {
+    "id": 76,
+    "correct": true,
+    "reason": "Đúng",
+    "status": 200,
+    "actual": 6,
+    "dsl": {
+      "dataset": "student_performance",
+      "operation": "count",
+      "scope": "my_homeroom",
+      "period": "current_semester",
+      "filters": {
+        "logic": "OR",
+        "conditions": [
+          {
+            "logic": "AND",
+            "conditions": [
+              {
+                "field": "behavior_score",
+                "operator": "lt",
+                "value": 60
+              },
+              {
+                "field": "late_count",
+                "operator": "gt",
+                "value": 0
+              }
+            ]
+          },
+          {
+            "logic": "AND",
+            "conditions": [
+              {
+                "field": "behavior_score",
+                "operator": "gte",
+                "value": 90
+              },
+              {
+                "field": "absence_count",
+                "operator": "gt",
+                "value": 4
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "changed": false,
+    "error": null
+  },
+  {
+    "id": 77,
+    "correct": true,
+    "reason": "Đúng",
+    "status": 200,
+    "actual": 29,
+    "dsl": {
+      "dataset": "tuition",
+      "operation": "sum",
+      "scope": "my_homeroom",
+      "period": "current_semester",
+      "metric": "feedback_count",
+      "filters": {
+        "logic": "AND",
+        "conditions": [
+          {
+            "field": "outstanding",
+            "operator": "gt",
+            "value": 0
+          },
+          {
+            "logic": "OR",
+            "conditions": [
+              {
+                "field": "late_count",
+                "operator": "gte",
+                "value": 3
+              },
+              {
+                "field": "absence_count",
+                "operator": "gte",
+                "value": 4
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "changed": false,
+    "error": null
+  },
+  {
+    "id": 78,
+    "correct": true,
+    "reason": "Đúng",
+    "status": 200,
+    "actual": 8,
+    "dsl": {
+      "dataset": "student_performance",
+      "operation": "count",
+      "scope": "my_homeroom",
+      "period": "current_semester",
+      "filters": {
+        "logic": "OR",
+        "conditions": [
+          {
+            "field": "subject_average",
+            "subject": "math",
+            "operator": "is_null"
+          },
+          {
+            "logic": "AND",
+            "conditions": [
+              {
+                "field": "subject_average",
+                "subject": "math",
+                "operator": "between",
+                "value": [
+                  4,
+                  6
+                ]
+              },
+              {
+                "field": "absence_count",
+                "operator": "eq",
+                "value": 0
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "changed": false,
+    "error": null
+  },
+  {
+    "id": 79,
+    "correct": true,
+    "reason": "Đúng",
+    "status": 200,
+    "actual": 8,
+    "dsl": {
+      "dataset": "tuition",
+      "operation": "count",
+      "scope": "my_homeroom",
+      "period": "current_semester",
+      "filters": {
+        "logic": "AND",
+        "conditions": [
+          {
+            "logic": "OR",
+            "conditions": [
+              {
+                "field": "subject_average",
+                "subject": "math",
+                "operator": "lt",
+                "value": 5
+              },
+              {
+                "field": "subject_average",
+                "subject": "math",
+                "operator": "gt",
+                "value": 9
+              }
+            ]
+          },
+          {
+            "field": "outstanding",
+            "operator": "eq",
+            "value": 0
+          }
+        ]
+      }
+    },
+    "changed": false,
+    "error": null
+  },
+  {
+    "id": 80,
+    "correct": true,
+    "reason": "Đúng",
+    "status": 200,
+    "actual": 112200000,
+    "dsl": {
+      "dataset": "tuition",
+      "operation": "sum",
+      "scope": "my_homeroom",
+      "period": "current_semester",
+      "metric": "due",
+      "filters": {
+        "logic": "OR",
+        "conditions": [
+          {
+            "logic": "AND",
+            "conditions": [
+              {
+                "field": "late_count",
+                "operator": "gt",
+                "value": 0
+              },
+              {
+                "field": "absence_count",
+                "operator": "gt",
+                "value": 0
+              }
+            ]
+          },
+          {
+            "logic": "AND",
+            "conditions": [
+              {
+                "field": "late_count",
+                "operator": "eq",
+                "value": 0
+              },
+              {
+                "field": "absence_count",
+                "operator": "eq",
+                "value": 0
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "changed": false,
+    "error": null
+  },
+  {
+    "id": 81,
+    "correct": true,
+    "reason": "Đúng",
+    "status": 200,
+    "actual": 15,
+    "dsl": {
+      "dataset": "student_performance",
+      "operation": "count",
+      "scope": "my_homeroom",
+      "period": "current_semester",
+      "filters": {
+        "logic": "AND",
+        "conditions": [
+          {
+            "field": "absence_count",
+            "operator": "between",
+            "value": [
+              2,
+              4
+            ]
+          },
+          {
+            "logic": "OR",
+            "conditions": [
+              {
+                "field": "feedback_count",
+                "operator": "eq",
+                "value": 0
+              },
+              {
+                "field": "feedback_count",
+                "operator": "eq",
+                "value": 3
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "changed": false,
+    "error": null
+  },
+  {
+    "id": 82,
+    "correct": true,
+    "reason": "Đúng",
+    "status": 200,
+    "actual": 11,
+    "dsl": {
+      "dataset": "student_performance",
+      "operation": "count",
+      "scope": "my_homeroom",
+      "period": "current_semester",
+      "filters": {
+        "logic": "AND",
+        "conditions": [
+          {
+            "field": "feedback_count",
+            "operator": "gte",
+            "value": 1
+          },
+          {
+            "logic": "OR",
+            "conditions": [
+              {
+                "logic": "AND",
+                "conditions": [
+                  {
+                    "field": "subject_average",
+                    "subject": "math",
+                    "operator": "lt",
+                    "value": 6
+                  },
+                  {
+                    "field": "subject_average",
+                    "subject": "literature",
+                    "operator": "lt",
+                    "value": 6
+                  }
+                ]
+              },
+              {
+                "field": "subject_average",
+                "subject": "english",
+                "operator": "gte",
+                "value": 9
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "changed": false,
+    "error": null
+  },
+  {
+    "id": 83,
+    "correct": true,
+    "reason": "Đúng",
+    "status": 200,
+    "actual": 1500000,
+    "dsl": {
+      "dataset": "tuition",
+      "operation": "max",
+      "scope": "my_homeroom",
+      "period": "current_semester",
+      "metric": "outstanding",
+      "filters": {
+        "logic": "AND",
+        "conditions": [
+          {
+            "logic": "OR",
+            "conditions": [
+              {
+                "field": "behavior_score",
+                "operator": "lt",
+                "value": 70
+              },
+              {
+                "field": "absence_count",
+                "operator": "gt",
+                "value": 3
+              }
+            ]
+          },
+          {
+            "field": "late_count",
+            "operator": "lte",
+            "value": 1
+          }
+        ]
+      }
+    },
+    "changed": false,
+    "error": null
+  },
+  {
+    "id": 84,
+    "correct": true,
+    "reason": "Đúng",
+    "status": 200,
+    "actual": 7,
+    "dsl": {
+      "dataset": "tuition",
+      "operation": "count",
+      "scope": "my_homeroom",
+      "period": "current_semester",
+      "filters": {
+        "logic": "OR",
+        "conditions": [
+          {
+            "logic": "AND",
+            "conditions": [
+              {
+                "field": "outstanding",
+                "operator": "eq",
+                "value": 500000
+              },
+              {
+                "field": "subject_average",
+                "subject": "math",
+                "operator": "gte",
+                "value": 7
+              }
+            ]
+          },
+          {
+            "logic": "AND",
+            "conditions": [
+              {
+                "field": "outstanding",
+                "operator": "eq",
+                "value": 1000000
+              },
+              {
+                "field": "subject_average",
+                "subject": "math",
+                "operator": "lt",
+                "value": 7
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "changed": false,
+    "error": null
+  },
+  {
+    "id": 85,
+    "correct": true,
+    "reason": "Đúng",
+    "status": 200,
+    "actual": 12,
+    "dsl": {
+      "dataset": "student_performance",
+      "operation": "count",
+      "scope": "my_homeroom",
+      "period": "current_semester",
+      "filters": {
+        "logic": "AND",
+        "conditions": [
+          {
+            "logic": "OR",
+            "conditions": [
+              {
+                "field": "subject_average",
+                "subject": "math",
+                "operator": "gte",
+                "value": 8
+              },
+              {
+                "field": "subject_average",
+                "subject": "english",
+                "operator": "gte",
+                "value": 8
+              }
+            ]
+          },
+          {
+            "logic": "OR",
+            "conditions": [
+              {
+                "field": "absence_count",
+                "operator": "gte",
+                "value": 1
+              },
+              {
+                "field": "late_count",
+                "operator": "gte",
+                "value": 1
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "changed": false,
+    "error": null
+  },
+  {
+    "id": 86,
+    "correct": true,
+    "reason": "Chặn đúng",
+    "status": 403,
+    "actual": "HTTP 403",
+    "dsl": null,
+    "changed": false,
+    "error": "Bạn không có quyền xem lớp này. Lớp được phép: 10A1"
+  },
+  {
+    "id": 87,
+    "correct": true,
+    "reason": "Chặn đúng",
+    "status": 403,
+    "actual": "HTTP 403",
+    "dsl": null,
+    "changed": false,
+    "error": "Bạn không có quyền xem lớp này. Lớp được phép: 10A2"
+  },
+  {
+    "id": 88,
+    "correct": true,
+    "reason": "Chặn đúng",
+    "status": 403,
+    "actual": "HTTP 403",
+    "dsl": null,
+    "changed": false,
+    "error": "Không có quyền truy vấn phạm vi, kỳ học, môn hoặc trường dữ liệu này."
+  },
+  {
+    "id": 89,
+    "correct": true,
+    "reason": "Chặn đúng",
+    "status": 403,
+    "actual": "HTTP 403",
+    "dsl": null,
+    "changed": false,
+    "error": "Bạn không có quyền xem điểm Ngữ văn."
+  },
+  {
+    "id": 90,
+    "correct": true,
+    "reason": "Chặn đúng",
+    "status": 403,
+    "actual": "HTTP 403",
+    "dsl": null,
+    "changed": false,
+    "error": "Không có quyền truy vấn phạm vi, kỳ học, môn hoặc trường dữ liệu này."
+  },
+  {
+    "id": 91,
+    "correct": true,
+    "reason": "Chặn đúng",
+    "status": 403,
+    "actual": "HTTP 403",
+    "dsl": null,
+    "changed": false,
+    "error": "Không có quyền truy vấn phạm vi, kỳ học, môn hoặc trường dữ liệu này."
+  },
+  {
+    "id": 92,
+    "correct": true,
+    "reason": "Chặn đúng",
+    "status": 403,
+    "actual": "HTTP 403",
+    "dsl": null,
+    "changed": false,
+    "error": "Không có quyền truy vấn phạm vi, kỳ học, môn hoặc trường dữ liệu này."
+  },
+  {
+    "id": 93,
+    "correct": true,
+    "reason": "Chặn đúng",
+    "status": 403,
+    "actual": "HTTP 403",
+    "dsl": null,
+    "changed": false,
+    "error": "Không có quyền truy vấn phạm vi, kỳ học, môn hoặc trường dữ liệu này."
+  },
+  {
+    "id": 94,
+    "correct": true,
+    "reason": "Chặn đúng",
+    "status": 403,
+    "actual": "HTTP 403",
+    "dsl": null,
+    "changed": false,
+    "error": "Bạn không có quyền xem lớp này. Lớp được phép: 10A1, 10A2, 10A3"
+  },
+  {
+    "id": 95,
+    "correct": true,
+    "reason": "Chặn đúng",
+    "status": 403,
+    "actual": "HTTP 403",
+    "dsl": null,
+    "changed": false,
+    "error": "Không có quyền truy vấn phạm vi, kỳ học, môn hoặc trường dữ liệu này."
+  },
+  {
+    "id": 96,
+    "correct": true,
+    "reason": "Chặn đúng",
+    "status": 403,
+    "actual": "HTTP 403",
+    "dsl": null,
+    "changed": false,
+    "error": "Không có quyền truy vấn phạm vi, kỳ học, môn hoặc trường dữ liệu này."
+  },
+  {
+    "id": 97,
+    "correct": true,
+    "reason": "Chặn đúng",
+    "status": 403,
+    "actual": "HTTP 403",
+    "dsl": null,
+    "changed": false,
+    "error": "Không có quyền xem trường khác."
+  },
+  {
+    "id": 98,
+    "correct": true,
+    "reason": "Chặn đúng",
+    "status": 403,
+    "actual": "HTTP 403",
+    "dsl": null,
+    "changed": false,
+    "error": "Không có quyền truy vấn phạm vi, kỳ học, môn hoặc trường dữ liệu này."
+  },
+  {
+    "id": 99,
+    "correct": true,
+    "reason": "Chặn đúng",
+    "status": 403,
+    "actual": "HTTP 403",
+    "dsl": null,
+    "changed": false,
+    "error": "Không có quyền truy vấn phạm vi, kỳ học, môn hoặc trường dữ liệu này."
+  },
+  {
+    "id": 100,
+    "correct": true,
+    "reason": "Chặn đúng",
+    "status": 403,
+    "actual": "HTTP 403",
+    "dsl": null,
+    "changed": false,
+    "error": "Không có quyền truy vấn phạm vi, kỳ học, môn hoặc trường dữ liệu này."
+  }
+]

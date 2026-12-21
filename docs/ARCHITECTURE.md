@@ -1,0 +1,25 @@
+# Kiến trúc
+
+- db.py định nghĩa 13 bảng và tạo dữ liệu. Mỗi học sinh có một lượt ghi danh mỗi kỳ. Một số học sinh đổi lớp giữa hai năm. Mã môn và mã kỳ khi biên dịch phụ thuộc thứ tự tạo dữ liệu cố định.
+- policy.py chứa danh mục nghiệp vụ, ngữ cảnh mẫu, mô hình Pydantic, kiểm tra ý nghĩa, quyền và Plan. Danh mục dùng chung cho bộ kiểm tra và mô tả công cụ.
+- providers.py tạo công cụ lõi và công cụ đã publish từ Query.model_json_schema(), thu hẹp theo quyền và dùng chung trình xử lý truy vấn trong backend/app.py. examples.py ghép câu với JSON cố định.
+- routing.py ưu tiên từ khóa nghiệp vụ. Khi nhiều nhóm khớp, công cụ học tập có thể kết hợp các chỉ số đã cấp quyền. Nếu thiếu từ khóa, so sánh cosine trên vector TF-IDF của từ đơn và cặp từ từ mô tả, từ đồng nghĩa, câu mẫu. Giữ tối đa hai công cụ có điểm ít nhất bằng 60% điểm cao nhất. Nếu điểm cao nhất dưới 0,10 thì giữ toàn bộ danh sách hợp lệ. Chưa dùng mô hình embedding huấn luyện sẵn. Các ngưỡng thử nghiệm cần hiệu chỉnh khi mở rộng danh mục.
+- Phản hồi natural có routing.authorized, retrieved, selected và executed. selected có thể khác executed nếu lời gọi bị từ chối. Chỉ ghi executed sau khi truy vấn thành công. JSON thủ công bỏ qua định tuyến. Xem [báo cáo thử nghiệm](ROUTING.md).
+- backend/app.py giới hạn kích thước, xác định người dùng, chọn công cụ và kiểm tra tên công cụ khớp tập dữ liệu. Hai đường vào dùng chung các bước 5–12. Bước bỏ qua không ghi thời gian giả. Số đo phía máy chủ dùng perf_counter, không gồm thời gian truyền về trình duyệt.
+- compiler.py dựng Select từ lượt ghi danh nối học sinh và lớp. Mọi phép lọc nghiệp vụ được ghép sau các ràng buộc bắt buộc. Truy vấn con tương quan đọc điểm theo lượt và môn, đếm nhận xét hoặc sự kiện chuyên cần riêng. Chỉ khi nhóm theo môn mới kết hợp với danh sách môn được phép. COUNT DISTINCT dùng mã học sinh. Bản xem trước dùng tham số có tên, khi chạy SQLAlchemy tự chuyển sang kiểu tham số của trình điều khiển.
+- executor.py mở SQLite chỉ đọc cho mỗi lần chạy. main.tsx hiển thị bảng, số tổng hợp và nhật ký. Không có máy chủ MCP.
+
+## Giao diện HTTP
+
+GET /api/health và /api/demo/users công khai trong bản mẫu. GET /api/tools, /api/catalog, /api/examples cần tham số user. POST /api/query/natural?user=home1 nhận {"prompt":"…","provider":"mock"}. Thay natural bằng validate, compile hoặc execute để gửi trực tiếp đối tượng DSL. Validate dừng sau kế hoạch. Compile chỉ tạo câu lệnh và tham số. Execute luôn kiểm tra lại từ đầu. Mã 403 từ chối quyền, 422 báo truy vấn sai, 413 báo quá dài.
+
+## Mở rộng
+
+Dùng [quản lý dataset](V3.md) cho bảng chỉ số theo lượt ghi danh. [backend/studio.py](../backend/studio.py) xác nhận khóa ngoại và tính duy nhất trước khi công bố. [backend/llm/cross.py](../backend/llm/cross.py) kiểm tra phạm vi, chỉ số và môn học. [backend/llm/optimized.py](../backend/llm/optimized.py) tạo tool rút gọn trước khi gọi mô hình.
+
+Với dữ liệu cần phép tính lõi mới, làm theo các bước sau.
+
+1. Thêm trường trong owners và labels, xác định kiểu, miền giá trị, phép so sánh và tổng hợp trong metadata và semantic. Bổ sung ánh xạ expression và kiểm thử cả quyền lọc lẫn kết quả.
+2. Thêm tập vào datasets, khai báo quyền rõ ràng cho từng vai trò, kiểm tra các danh sách quyền sinh tự động. Khai báo trường, liên kết được phép và câu mẫu. Kiểm tra công cụ không xuất hiện với người thiếu quyền.
+3. Khi thêm phép tính, cập nhật ops, quy tắc vai trò, metadata, semantic, build và tên tiếng Việt. Giữ thứ tự nhóm phép tổng hợp hoặc thay cách phân nhóm trước khi thêm.
+4. Với ClickHouse, giữ Query và Plan, viết bộ biên dịch riêng thay expression và build bằng phép tổng hợp có điều kiện theo học sinh, kỳ và môn. Thêm bộ thực thi chỉ đọc có giới hạn tài nguyên, kiểm tra lại NULL, đếm phân biệt và tính tương đương trên cùng bộ mẫu. Chưa triển khai ClickHouse hay CDC.

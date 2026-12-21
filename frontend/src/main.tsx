@@ -1,0 +1,805 @@
+import Studio from "./Studio";
+import React, { useState, useEffect } from "react";
+import { createRoot } from "react-dom/client";
+import {
+  Layers,
+  Database,
+  Play,
+  Braces,
+  MessageSquareText,
+  ShieldCheck,
+  School,
+  BookOpen,
+  Workflow,
+  Copy,
+  Check,
+  ChevronRight,
+  CircleCheck,
+  CircleX,
+  Clock3,
+  Table2,
+  RotateCcw,
+  ArrowDownUp,
+  UserRound,
+  Lightbulb,
+} from "lucide-react";
+import hljs from "highlight.js/lib/core";
+import sql from "highlight.js/lib/languages/sql";
+import json from "highlight.js/lib/languages/json";
+import "highlight.js/styles/github.css";
+import "./style.css";
+hljs.registerLanguage("sql", sql);
+hljs.registerLanguage("json", json);
+const stages = [
+  "Đầu vào",
+  "Công cụ được phép",
+  "Lọc công cụ theo câu hỏi",
+  "Công cụ và JSON đề xuất",
+  "JSON hợp lệ",
+  "Kiểm tra ngữ nghĩa",
+  "Phân quyền",
+  "Kế hoạch truy vấn",
+  "SQL tham số hóa",
+  "Tham số liên kết",
+  "Kết quả cơ sở dữ liệu",
+  "Phản hồi cuối",
+];
+const labels: Record<string, string> = {
+  student_name: "Họ và tên",
+  class_name: "Lớp",
+  behavior_score: "Điểm văn minh",
+  absence_count: "Số buổi nghỉ",
+  late_count: "Số lần muộn",
+  feedback_count: "Số nhận xét",
+  subject_average: "Điểm môn",
+  overall_average: "ĐTB chung học kỳ",
+  value: "Giá trị",
+  subject: "Môn học",
+  math: "Toán",
+  literature: "Ngữ văn",
+  english: "Tiếng Anh",
+  physics: "Vật lý",
+  chemistry: "Hóa học",
+  biology: "Sinh học",
+  history: "Lịch sử",
+  geography: "Địa lý",
+  avg: "Trung bình",
+  count: "Số học sinh",
+  min: "Nhỏ nhất",
+  max: "Lớn nhất",
+  sum: "Tổng",
+  grouped_count: "Số học sinh",
+  prompt_tokens: "Token vào",
+  completion_tokens: "Token ra",
+  total_tokens: "Tổng token",
+  cached_tokens: "Token đọc từ bộ nhớ đệm",
+};
+type User = {
+  id: string;
+  role: string;
+  school: string;
+  classes: string[];
+  permissions: string[];
+};
+type Sample = [string, Record<string, unknown>];
+type Row = Record<string, string | number | null>;
+type Route = {
+  source?: string;
+  attempts?: number;
+  authorized: string[];
+  retrieved: string[];
+  selected: string | null;
+  executed: string | null;
+  method?: string;
+  coverage?: { sources: string[] };
+};
+const toolLabels: Record<string, string> = {
+  query_student_performance: "Học tập",
+  query_student_behavior: "Văn minh",
+  query_student_attendance: "Chuyên cần",
+  query_teacher_feedback: "Nhận xét",
+};
+function Routing({ route, mock }: { route: Route; mock: boolean }) {
+  const steps: [string, string[]][] = [
+    ["Được phép", route.authorized],
+    ["Router chọn", route.retrieved],
+    [
+      mock ? "Mô phỏng chọn" : "LLM chọn",
+      route.selected ? [route.selected] : [],
+    ],
+    ["Đã thực thi", route.executed ? [route.executed] : []],
+  ];
+  return (
+    <section className="routing">
+      <h3>
+        <Workflow />
+        Định tuyến công cụ
+      </h3>
+      <small>
+        {route.coverage
+          ? "V5 · " +
+            route.coverage.sources
+              .map((d) => toolLabels["query_" + d] || d)
+              .join(" + ")
+          : route.method || "Dừng trước khi chọn công cụ"}
+        {route.source === "cache"
+          ? " · Dùng lại mẫu, kiểm tra quyền và đọc lại dữ liệu"
+          : route.source === "rule"
+            ? " · Quy tắc cục bộ, không gọi mô hình"
+            : ""}
+      </small>
+      {route.attempts === 2 && (
+        <small>
+          Đã gọi lại 1 lần để kiểm tra JSON. Thống kê gồm cả hai lượt.
+        </small>
+      )}
+      {steps.map(([label, tools]) => (
+        <div key={label}>
+          <strong>{label}</strong>
+          <em>{tools.length}</em>
+          {tools.map((t) => (
+            <span key={t} title={t}>
+              {toolLabels[t] || t}
+            </span>
+          ))}
+          {!tools.length && <small>—</small>}
+        </div>
+      ))}
+    </section>
+  );
+}
+type Result = {
+  routing?: Route;
+  error?: string;
+  detail?: string;
+  rows?: Row[];
+  ms: number;
+  usage?: Record<string, number>;
+  cost?: {
+    usd: number;
+    vnd: number;
+    input_usd: number;
+    output_usd: number;
+    rate?: number;
+  } | null;
+  stages?: { ms: number; status: string; output: any; error?: string }[];
+};
+const pretty = (v: unknown) => JSON.stringify(v, null, 2);
+function Code({ data, sql = false }: { data: unknown; sql?: boolean }) {
+  const [copied, set] = useState(false);
+  const value = sql ? String(data) : (pretty(data) ?? "");
+  return (
+    <div className="code">
+      <button
+        title="Sao chép"
+        onClick={async () => {
+          await navigator.clipboard.writeText(value);
+          set(true);
+          setTimeout(() => set(false), 1400);
+        }}
+      >
+        {copied ? <Check /> : <Copy />}
+        {copied ? "Đã chép" : "Sao chép"}
+      </button>
+      <pre
+        dangerouslySetInnerHTML={{
+          __html: hljs.highlight(value, { language: sql ? "sql" : "json" })
+            .value,
+        }}
+      />
+    </div>
+  );
+}
+const strategies = {
+  baseline: ["Baseline", "Gửi toàn bộ công cụ được phép."],
+  hybrid: ["Hybrid", "Lọc công cụ bằng từ khóa và TF-IDF."],
+  optimized: [
+    "Optimized V5",
+    "Lọc theo ngữ cảnh, dùng DSL gọn, quy tắc và bộ nhớ đệm.",
+  ],
+};
+type Strategy = keyof typeof strategies;
+const modes = Object.keys(strategies) as Strategy[];
+function App() {
+  const [studio, open] = useState(location.hash === "#studio");
+  const [trial, test] = useState(
+    new URLSearchParams(location.search).get("demo") || "",
+  );
+  const [catalog, setCatalog] = useState<
+    Record<string, Record<string, { description: string }>>
+  >({});
+  const [strategy, changeStrategy] = useState<Strategy>("optimized");
+  const [history, save] = useState<Partial<Record<Strategy, Result>>>({});
+
+  const [users, setUsers] = useState<User[]>([]),
+    [id, choose] = useState("home1"),
+    [provider, setProvider] = useState("mock"),
+    [samples, setSamples] = useState<Sample[]>([]),
+    [manual, mode] = useState(false),
+    [prompt, setPrompt] = useState(""),
+    [source, edit] = useState(""),
+    [res, set] = useState<Result>(),
+    [busy, wait] = useState(false),
+    [error, warn] = useState(""),
+    [tab, view] = useState(0);
+  useEffect(() => save({}), [prompt, provider, id]);
+  const u = users.find((x) => x.id === id);
+  const clear = () => {
+    set(undefined);
+    warn("");
+    view(0);
+  };
+  function pick([s, q]: Sample) {
+    clear();
+    setPrompt(s);
+    edit(pretty(q));
+  }
+  useEffect(() => {
+    Promise.all(
+      ["/api/demo/users", "/api/health"].map((url) =>
+        fetch(url).then((r) => r.json()),
+      ),
+    )
+      .then(([list, h]) => {
+        setUsers(list);
+        setProvider(h.provider);
+      })
+      .catch(() => warn("Không kết nối được máy chủ."));
+  }, []);
+  useEffect(() => {
+    if (!users.length || studio) return;
+    let live = true;
+    setSamples([]);
+    fetch("/api/catalog?user=" + id)
+      .then((r) => r.json())
+      .then((c) => {
+        if (live) setCatalog(c);
+      });
+    fetch("/api/examples?user=" + id)
+      .then((x) => x.json())
+      .then((list: Sample[]) => {
+        if (!live) return;
+        setSamples(list);
+        const sample =
+          list.find((x) => x[1].dataset === trial) || list[1] || list[0];
+        pick(sample);
+        if (trial) test("");
+        if (provider === "mock" && (trial || (id === "home1" && !prompt)))
+          run("natural", sample[0]);
+      })
+      .catch(() => warn("Không tải được câu mẫu."));
+    return () => {
+      live = false;
+    };
+  }, [id, users, studio]);
+  async function run(action: string, s = prompt, model = provider) {
+    clear();
+    wait(true);
+    try {
+      const r = await fetch("/api/query/" + action + "?user=" + id, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body:
+          action === "natural"
+            ? JSON.stringify({ prompt: s, provider: model, mode: strategy })
+            : source,
+      });
+      const data: Result = await r.json();
+      set(data);
+      if (action === "natural" && data.stages)
+        save((previous) => ({ ...previous, [strategy]: data }));
+      if (!r.ok) warn(data.error || data.detail || "Yêu cầu không hợp lệ.");
+      else if (action === "compile") view(2);
+      else if (action === "validate") view(1);
+      else if (action === "natural") edit(pretty(data.stages?.[4].output));
+    } catch {
+      warn("Không kết nối được máy chủ.");
+    } finally {
+      wait(false);
+    }
+  }
+  const trace = res?.stages,
+    rows = res?.rows,
+    q = trace?.[4].output,
+    ok = res && !error;
+  const columns = Object.keys(rows?.[0] || {});
+  const format = (x: Row[string]) =>
+    x === null
+      ? "—"
+      : typeof x === "number"
+        ? x.toLocaleString("vi-VN", { maximumFractionDigits: 3 })
+        : labels[x] || x;
+  return (
+    <>
+      <header>
+        <b className="logo">
+          <Layers />
+        </b>
+        <strong>LMS AI</strong>
+        <span className="divider" />
+        Trình thử nghiệm truy vấn
+        <span className="spacer" />
+        <button
+          className="active"
+          disabled={busy}
+          onClick={() => {
+            clear();
+            save({});
+            open(!studio);
+            if (studio)
+              fetch("/api/demo/users")
+                .then((r) => r.json())
+                .then(setUsers);
+          }}
+        >
+          <Database />
+          {studio ? "Về truy vấn" : "Dataset V5"}
+        </button>
+        <small className="demoInfo">
+          <i /> Dữ liệu mô phỏng
+        </small>
+        <span className="divider" />
+        <Database /> SQLite
+      </header>
+      {studio ? (
+        <Studio
+          demo={async (user, d) => {
+            const list = await fetch("/api/demo/users").then((r) => r.json());
+            setUsers(list);
+            choose(user);
+            test(d);
+            mode(false);
+
+            open(false);
+          }}
+        />
+      ) : (
+        <main>
+          <aside>
+            <section>
+              <h3>
+                <UserRound />
+                Ngữ cảnh truy cập
+              </h3>
+              <label>Người dùng thử nghiệm</label>
+              <select
+                disabled={busy}
+                value={id}
+                onChange={(e) => {
+                  clear();
+                  choose(e.target.value);
+                }}
+              >
+                {users.map((x) => (
+                  <option key={x.id} value={x.id}>
+                    {x.role}
+                  </option>
+                ))}
+              </select>
+              <p>
+                <School />
+                {u?.school}
+              </p>
+              <p>
+                <BookOpen />
+                Lớp {u?.classes.join(", ")}
+              </p>
+              <details>
+                <summary>
+                  <ShieldCheck />
+                  Quyền truy cập ({u?.permissions.length})<ChevronRight />
+                </summary>
+                {u?.permissions.map((x) => (
+                  <code key={x}>{x}</code>
+                ))}
+              </details>
+              <label>Nhà cung cấp mô hình</label>
+              <select
+                value={provider}
+                disabled={manual || busy}
+                onChange={(e) => {
+                  clear();
+                  setProvider(e.target.value);
+                }}
+              >
+                <option value="mock">Ngoại tuyến · Chỉ câu mẫu</option>
+                <option value="openai">AI · Hỏi tự do (API)</option>
+                <option value="ollama">Ollama · Cục bộ</option>
+              </select>
+            </section>
+            <section className="samples">
+              <h3>
+                <Lightbulb />
+                Câu hỏi mẫu <em>{samples.length}</em>
+              </h3>
+              <div>
+                {samples.map((x, i) => (
+                  <button
+                    disabled={busy}
+                    className={prompt === x[0] ? "active" : ""}
+                    key={i}
+                    onClick={() => pick(x)}
+                  >
+                    <small>{String(i + 1).padStart(2, "0")}</small>
+                    {x[0]}
+                  </button>
+                ))}
+              </div>
+            </section>
+          </aside>
+          <article>
+            <section className="editor">
+              <nav>
+                {["Ngôn ngữ tự nhiên", "JSON thủ công"].map((x, i) => (
+                  <button
+                    disabled={busy}
+                    key={x}
+                    className={manual === !!i ? "on" : ""}
+                    onClick={() => {
+                      mode(!!i);
+                      clear();
+                    }}
+                  >
+                    {i ? <Braces /> : <MessageSquareText />}
+                    {x}
+                  </button>
+                ))}
+              </nav>
+              {!manual && (
+                <div className="strategy">
+                  <div>
+                    {modes.map((k) => (
+                      <button
+                        key={k}
+                        aria-pressed={strategy === k}
+                        disabled={busy}
+                        onClick={() => {
+                          clear();
+                          changeStrategy(k);
+                          const prev = history[k];
+                          if (prev) {
+                            set(prev);
+                            warn(prev.error || "");
+                            if (prev.stages?.[4].output)
+                              edit(pretty(prev.stages[4].output));
+                          }
+                        }}
+                      >
+                        {strategies[k][0]}
+                      </button>
+                    ))}
+                  </div>
+                  <small>
+                    {strategies[strategy][1]}
+                    {provider === "mock" ? " Chỉ hỗ trợ câu mẫu." : ""}
+                  </small>
+                </div>
+              )}
+              <textarea
+                aria-label="Truy vấn"
+                spellCheck={false}
+                disabled={busy}
+                className={manual ? "manual" : ""}
+                value={manual ? source : prompt}
+                placeholder="Nhập câu hỏi của bạn…"
+                onChange={(e) => {
+                  clear();
+                  manual ? edit(e.target.value) : setPrompt(e.target.value);
+                }}
+                onKeyDown={(e) => {
+                  if (e.ctrlKey && e.key === "Enter")
+                    run(manual ? "execute" : "natural");
+                }}
+              />
+              <footer>
+                {manual ? (
+                  <>
+                    <button
+                      title="Khôi phục ví dụ"
+                      onClick={() => pick(samples[0])}
+                      disabled={busy || !samples.length}
+                    >
+                      <RotateCcw />
+                    </button>
+                    <button
+                      disabled={busy}
+                      onClick={() => {
+                        try {
+                          edit(pretty(JSON.parse(source)));
+                          clear();
+                        } catch {
+                          warn("JSON không hợp lệ.");
+                        }
+                      }}
+                    >
+                      Định dạng
+                    </button>
+                    <button disabled={busy} onClick={() => run("validate")}>
+                      Kiểm tra
+                    </button>
+                    <button disabled={busy} onClick={() => run("compile")}>
+                      Biên dịch SQL
+                    </button>
+                  </>
+                ) : (
+                  <small>
+                    {provider === "mock"
+                      ? "Mô phỏng · Không gọi LLM"
+                      : "Hỏi tự do · Ctrl + Enter"}
+                  </small>
+                )}
+                <span className="spacer" />
+                <button
+                  disabled={busy}
+                  className="primary"
+                  onClick={() => run(manual ? "execute" : "natural")}
+                >
+                  <Play fill="currentColor" />
+                  {busy ? "Đang chạy…" : "Chạy truy vấn"}
+                </button>
+              </footer>
+            </section>
+            {!manual && Object.keys(history).length > 0 && (
+              <section className="comparison">
+                <h3>So sánh cùng câu hỏi</h3>
+                <small>
+                  Chọn từng chế độ rồi chạy để so sánh. Hiển thị lượt gần nhất.
+                </small>
+                <div>
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>Chế độ</th>
+                        <th>Nguồn</th>
+                        <th>Token</th>
+                        <th>Chi phí</th>
+                        <th>Thời gian</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {modes.map((k) => {
+                        const d = history[k],
+                          src = d?.routing?.source;
+                        return (
+                          <tr
+                            key={k}
+                            className={k === strategy ? "current" : ""}
+                          >
+                            <td>{strategies[k][0]}</td>
+                            <td>
+                              {!d
+                                ? "—"
+                                : src === "model"
+                                  ? "LLM"
+                                  : src === "cache"
+                                    ? "Mẫu đã lưu"
+                                    : src === "rule"
+                                      ? "Quy tắc"
+                                      : src === "mock"
+                                        ? "Mô phỏng"
+                                        : "Dừng sớm"}
+                              {d?.error ? " · Lỗi" : ""}
+                            </td>
+                            <td>
+                              {d?.usage?.total_tokens ??
+                                (d && src !== "model" ? 0 : "—")}
+                            </td>
+                            <td>{d?.cost ? format(d.cost.vnd) + " ₫" : "—"}</td>
+                            <td>
+                              {d ? format(Math.round(d.ms)) + " ms" : "—"}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+            )}
+            {res?.routing && (
+              <Routing route={res.routing} mock={provider === "mock"} />
+            )}
+            <section className="results">
+              <h3>
+                <Table2 />
+                Kết quả truy vấn
+                <span className="spacer" />
+                {ok && (
+                  <small className="success">
+                    <CircleCheck />
+                    {rows ? "Thành công" : "Hợp lệ"}
+                  </small>
+                )}
+                {res?.ms != null && (
+                  <small>
+                    <Clock3 />
+                    {res.ms} ms
+                  </small>
+                )}
+                {res?.cost?.rate && (
+                  <small className="success">
+                    ≈ {res.cost.vnd.toLocaleString("vi-VN")} ₫
+                  </small>
+                )}
+              </h3>
+              <nav>
+                {["Dữ liệu", "JSON", "SQL", "Tham số"].map((x, i) => (
+                  <button
+                    key={i}
+                    className={i === tab ? "on" : ""}
+                    disabled={!trace?.[[10, 4, 8, 9][i]]?.output}
+                    onClick={() => view(i)}
+                  >
+                    {x}
+                    {!i && rows && <em>{rows.length}</em>}
+                  </button>
+                ))}
+              </nav>
+              {error ? (
+                <div role="alert">{error}</div>
+              ) : tab ? (
+                <Code
+                  data={trace?.[[10, 4, 8, 9][tab]].output}
+                  sql={tab === 2}
+                />
+              ) : !rows?.length ? (
+                <center>
+                  {busy
+                    ? "Đang xử lý…"
+                    : rows
+                      ? "Không có dữ liệu phù hợp."
+                      : "Chạy truy vấn để xem dữ liệu."}
+                </center>
+              ) : columns.join() === "value" ? (
+                <div className="total">
+                  {labels[q.operation]}{" "}
+                  {catalog[q.dataset]?.[q.metric]?.description}
+                  <strong>{format(rows[0].value)}</strong>
+                </div>
+              ) : (
+                <div className="scroll">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>STT</th>
+                        {columns.map((k) => (
+                          <th key={k}>
+                            {k === "subject_average"
+                              ? "Điểm " + labels[q.subject]
+                              : k === "value"
+                                ? labels[q.operation]
+                                : catalog[q.dataset]?.[k]?.description ||
+                                  labels[k] ||
+                                  k}
+                            {q.order_by?.some((o: any) => o.field === k) && (
+                              <ArrowDownUp />
+                            )}
+                          </th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {rows.map((row, i) => (
+                        <tr key={i}>
+                          <td>{i + 1}</td>
+                          {columns.map((k) => (
+                            <td key={k}>{format(row[k])}</td>
+                          ))}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
+          </article>
+          <section className="trace">
+            <h3>
+              <Workflow />
+              Tiến trình xử lý
+              <em>{trace?.filter((x) => x.status === "ok").length || 0}/12</em>
+            </h3>
+            {stages.map((name, i) => {
+              const step = trace?.[i],
+                done = step && step.status !== "skip";
+              return (
+                <details
+                  key={i + "-" + res?.ms}
+                  open={step?.status === "error"}
+                >
+                  <summary>
+                    {done ? (
+                      step.error ? (
+                        <CircleX color="crimson" />
+                      ) : (
+                        <CircleCheck color="#06966a" />
+                      )
+                    ) : (
+                      <b />
+                    )}
+                    {name}
+                    <small>
+                      {done ? step.ms + " ms" : res ? "Bỏ qua" : "—"}
+                    </small>
+                    <ChevronRight />
+                  </summary>
+                  {step?.error && <div role="alert">{step.error}</div>}
+                  {done && step.output !== undefined && (
+                    <Code data={step.output} sql={i === 8} />
+                  )}
+                </details>
+              );
+            })}
+            <div className="stats">
+              <h4>Thống kê thực thi</h4>
+              {[
+                [
+                  manual
+                    ? "JSON thủ công"
+                    : res?.routing?.source === "cache"
+                      ? "Mẫu đã lưu"
+                      : res?.routing?.source === "rule"
+                        ? "Quy tắc"
+                        : provider === "mock"
+                          ? "Mô phỏng"
+                          : "Mô hình",
+                  trace?.[3].ms,
+                ],
+                ["Cơ sở dữ liệu", trace?.[10].ms],
+                ["Tổng thời gian", res?.ms],
+              ].map(([k, v]) => (
+                <p key={k}>
+                  {k}
+                  <span>{v != null ? v + " ms" : "—"}</span>
+                </p>
+              ))}
+              {res?.routing && (
+                <p>
+                  Lượt gọi mô hình<span>{res.routing.attempts ?? 0}</span>
+                </p>
+              )}
+              {Object.entries(res?.usage || {}).map(([k, v]) => (
+                <p key={k}>
+                  {labels[k]}
+                  <span>{v}</span>
+                </p>
+              ))}
+              {res && (
+                <div className="cost">
+                  <h4>Chi phí API ước tính · lần này</h4>
+                  {!res.cost ? (
+                    <small>Thiếu số token hoặc đơn giá</small>
+                  ) : !res.cost.rate ? (
+                    <small>Không gọi mô hình · 0 ₫</small>
+                  ) : (
+                    <>
+                      <p>
+                        Đầu vào<span>${res.cost.input_usd.toFixed(8)}</span>
+                      </p>
+                      <p>
+                        Đầu ra<span>${res.cost.output_usd.toFixed(8)}</span>
+                      </p>
+                      <p>
+                        Tổng USD<strong>${res.cost.usd.toFixed(8)}</strong>
+                      </p>
+                      <p>
+                        Quy đổi
+                        <strong>
+                          {res.cost.vnd.toLocaleString("vi-VN")} ₫
+                        </strong>
+                      </p>
+                      <small>
+                        1 USD ≈ {res.cost.rate.toLocaleString("vi-VN")} ₫
+                      </small>
+                    </>
+                  )}
+                </div>
+              )}
+            </div>
+          </section>
+        </main>
+      )}
+    </>
+  );
+}
+createRoot(document.getElementById("root")!).render(<App />);

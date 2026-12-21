@@ -1,0 +1,87 @@
+{
+  "type": "function",
+  "function": {
+    "name": "query_tuition",
+    "description": "Học phí theo học kỳ. due=Học phí phải đóng (đồng), paid=Học phí đã đóng (đồng), outstanding=Học phí còn nợ (đồng)",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "op": {
+          "enum": [
+            "count",
+            "list",
+            "grouped_count",
+            "avg",
+            "min",
+            "max",
+            "sum"
+          ]
+        },
+        "room": {
+          "enum": [
+            "10A1"
+          ]
+        },
+        "period": {
+          "enum": [
+            "current_semester",
+            "2025-1",
+            "2025-2"
+          ]
+        },
+        "fields": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "student_name",
+              "class_name",
+              "absence_count",
+              "due",
+              "paid",
+              "outstanding"
+            ]
+          }
+        },
+        "metric": {
+          "enum": [
+            "student_name",
+            "class_name",
+            "absence_count",
+            "due",
+            "paid",
+            "outstanding"
+          ]
+        },
+        "where": {
+          "type": "array",
+          "items": {}
+        },
+        "group": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "class_name",
+              "student_name",
+              "subject"
+            ]
+          }
+        },
+        "sort": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 200
+        }
+      },
+      "required": [
+        "op"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

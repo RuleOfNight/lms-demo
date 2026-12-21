@@ -1,0 +1,579 @@
+import sqlite3
+from collections import Counter
+from statistics import mean
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy.exc import OperationalError
+
+from backend import app as main
+from backend.llm.examples import condition, examples, grade, group, spec
+from backend.policy import ABS, BEH, CLASS, FB, GRADE, LATE, NAME
+from backend.query import executor
+from backend.storage import db
+from benchmarks.paths import LOGS
+
+client = TestClient(main.app)
+
+
+@pytest.fixture(scope="session", autouse=True)
+def seeded(tmp_path_factory):
+    path = tmp_path_factory.mktemp("seed") / "test.db"
+    db.seed(path)
+    db.seed(path)
+    executor.engine = executor.reader(path)
+    with sqlite3.connect(path) as conn:
+        assert not conn.execute("pragma foreign_key_check").fetchall()
+        yield conn
+
+
+def post(body, action="execute", user="home1", status=200):
+    response = client.post("/api/query/" + action, params={"user": user}, json=body)
+    assert response.status_code == status, response.text[:500]
+    return response.json()
+
+
+@pytest.fixture(scope="session")
+def reference(seeded):
+    read = seeded.execute
+    marks = dict()
+    for e, code, value in read(
+        "select enrollment,code,score from student_subject_results g join subjects s on s.id=g.subject"
+    ):
+        marks.setdefault(e, {})[code] = value
+    absent = Counter(read("select enrollment,kind from attendance"))
+    notes = Counter(e for (e,) in read("select enrollment from teacher_feedback"))
+    rows = []
+    for e, n, b in read(
+        "select e.id,s.name,b.score from enrollments e join students s on e.student=s.id join student_behavior b on b.enrollment=e.id where room=1 and term=4 order by s.id"
+    ):
+        rows.append(
+            dict(
+                student_name=n,
+                class_name="10A1",
+                behavior_score=b,
+                absence_count=absent[e, "absent"],
+                late_count=absent[e, "late"],
+                feedback_count=notes[e],
+                subject_average=marks[e]["math"],
+                **marks[e],
+            )
+        )
+    assert len(rows) == 40
+    return rows
+
+
+def expected(rows):
+    def overall(r):
+        return mean(r[k] for k in db.subjects if r[k] is not None)
+
+    lowest = min(rows, key=overall)
+
+    def listing(items, *fields):
+        return [{k: r[k] for k in (NAME, *fields)} for r in items]
+
+    def count(items):
+        return [{"value": len(items)}]
+
+    def low(r, k="math"):
+        return r[k] != None and r[k] < 5
+
+    def high(r, k):
+        return r[k] != None and r[k] > 8
+
+    def average(k):
+        return pytest.approx(mean(r[k] for r in rows if r[k] != None))
+
+    math = [r for r in rows if low(r)]
+    behavior = [r for r in rows if r[BEH] < 70]
+    both = [r for r in math if r[BEH] < 70]
+    either = [r for r in rows if low(r) or low(r, "literature")]
+    complex_rows = listing([r for r in either if r[BEH] < 70], BEH)
+    return [
+        count(math),
+        listing(
+            sorted([r for r in rows if r["math"] != None], key=lambda r: r["math"])[
+                :10
+            ],
+            GRADE,
+        ),
+        [{"value": average("english")}],
+        count(behavior),
+        listing(both, BEH, GRADE),
+        listing(either, CLASS),
+        listing([r for r in rows if high(r, "math") and low(r, "english")], GRADE),
+        count([r for r in rows if r[ABS] > 3]),
+        listing([min(rows, key=lambda r: r[BEH])], BEH),
+        [{CLASS: "10A1", "value": len(math)}],
+        count([r for r in rows if r["math"] == None]),
+        listing(
+            [
+                r
+                for r in rows
+                if all(high(r, k) for k in ["math", "literature", "english"])
+            ],
+            CLASS,
+        ),
+        [{"subject": k, "value": average(k)} for k in sorted(db.subjects)],
+        listing([r for r in rows if r[LATE] >= 2], LATE),
+        complex_rows,
+        count(both),
+        complex_rows,
+        count([r for r in rows if not r[FB]]),
+        [{NAME: lowest[NAME], "overall_average": pytest.approx(overall(lowest))}],
+    ]
+
+
+@pytest.mark.parametrize("i", range(len(examples)))
+def test_examples(i, reference):
+    prompt, q = examples[i]
+    result = post(q)["rows"]
+    assert result == expected(reference)[i]
+    assert result == post(dict(prompt=prompt, provider="mock"), "natural")["rows"]
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        dict(role="admin"),
+        dict(operation="delete"),
+        dict(dataset="schools"),
+        dict(limit=201),
+        dict(limit=True),
+        dict(filters=group(condition(BEH, "gt", 101))),
+        dict(filters=group(condition(ABS, "eq", 2.2))),
+        dict(filters=group(condition(BEH, "eq", 50, "math"))),
+        dict(filters=group(condition(GRADE, "lt", 5))),
+        dict(filters=group(grade(v=-1))),
+        dict(filters=group(grade(v=11))),
+        dict(filters=group(grade(v="1"))),
+        dict(filters=group(grade(op="like"))),
+        dict(filters=group(grade(v=True))),
+        dict(filters=group(group(group(group(grade()))))),
+        dict(filters=group(group(*[grade()] * 11), group(*[grade()] * 10))),
+        dict(operation="avg", metric=NAME),
+        dict(group_by=[NAME] * 4),
+        dict(order_by=[dict(field=NAME)]),
+        dict(sql="select 1"),
+    ],
+)
+def test_invalid(change):
+    post({**spec(), **change}, status=422)
+
+
+@pytest.mark.parametrize(
+    "q",
+    [
+        spec(grade("english")),
+        spec(condition(BEH, "eq", 0)),
+        spec(fields=[BEH], sort=BEH),
+        spec(operation="avg", metric=BEH),
+        spec(operation="sum", metric=GRADE, subject="math"),
+        spec(dataset="student_behavior"),
+        spec(fields=[GRADE], subject="english"),
+    ],
+)
+def test_math(q):
+    post({**q, "scope": "my_teaching_classes"}, user="math", status=403)
+
+
+def test_scope(seeded):
+    q = spec(
+        group(grade(op="is_null", v=None), grade(op="is_not_null", v=None), logic="OR"),
+        fields=[CLASS],
+    )
+    for user, room in [("home1", 1), ("home2", 2), ("other", 11)]:
+        names = [
+            n
+            for (n,) in seeded.execute(
+                "select name from students join enrollments on students.id=student where room=? and term=4 order by student",
+                (room,),
+            )
+        ]
+        assert [r[NAME] for r in post(q, user=user)["rows"]] == names
+    post({**q, "scope": "selected_class", "class_name": "10A2"}, status=403)
+    post({**q, "scope": "my_school"}, status=403)
+    post({**q, "period": "2024-1"}, status=403)
+    assert post({**spec(), "scope": "my_school", "period": "2024-1"}, user="admin")[
+        "rows"
+    ] == [dict(value=400)]
+    assert post({**spec(), "scope": "my_teaching_classes"}, user="math")["rows"] == [
+        dict(value=120)
+    ]
+    post(dict(prompt=examples[0][0], provider="mock"), "natural", "math", 422)
+    assert len(client.get("/api/tools?user=math").json()) == 1
+
+
+def test_readonly():
+    with (
+        executor.engine.connect() as c,
+        pytest.raises(OperationalError, match="readonly"),
+    ):
+        c.exec_driver_sql("delete from students")
+
+
+def test_compile(monkeypatch):
+    monkeypatch.setattr(executor, "execute", lambda _: pytest.fail())
+    value = "A' OR 1=1 --"
+    q = spec(condition(NAME, "eq", value))
+    assert post(q, "validate")["stages"][8]["status"] == "skip"
+    stages = post(q, "compile")["stages"]
+    assert value not in stages[8]["output"] and value in stages[9]["output"].values()
+
+
+def test_multiple(reference):
+    result = post(
+        spec(
+            grade(), grade("english"), condition(ABS, "gte", 0), condition(FB, "gte", 0)
+        )
+    )["rows"]
+    assert result == [
+        dict(
+            value=sum(
+                1
+                for r in reference
+                if all(r[k] != None and r[k] < 5 for k in ("math", "english"))
+            )
+        )
+    ]
+    for op, fn in [("sum", sum), ("max", max), ("min", min)]:
+        assert post(spec(operation=op, metric=BEH))["rows"] == [
+            dict(value=fn(r[BEH] for r in reference))
+        ]
+
+
+@pytest.mark.parametrize("provider", ["ollama", "openai"])
+def test_provider_contract(monkeypatch, provider):
+    import json
+
+    import httpx
+
+    monkeypatch.setenv("LLM_PROVIDER", provider)
+    monkeypatch.setenv("LLM_MODEL", "stub")
+    monkeypatch.setenv("LLM_API_KEY", "dummy-test-value")
+    monkeypatch.setenv("LLM_BASE_URL", "http://localhost/v1")
+    q = {**spec(grade()), "scope": "selected_class", "class_name": "10A1"}
+    function = dict(name="query_student_performance", arguments=json.dumps(q))
+    sent = []
+
+    def stub(url, **kwargs):
+        sent.append(kwargs["json"])
+        return httpx.Response(
+            200,
+            request=httpx.Request("POST", url),
+            json=dict(
+                usage=dict(total_tokens=50),
+                choices=[dict(message=dict(tool_calls=[dict(function=function)]))],
+            ),
+        )
+
+    monkeypatch.setattr(main.model.httpx, "post", stub)
+    body = dict(provider=provider, prompt="Điểm Toán lớp 10A1 dưới 5")
+    result = post(body, "natural", "math")
+    assert result["usage"] == {"total_tokens": 50}
+    assert len(sent[0]["tools"]) == 1
+    for key in [
+        "dummy-test-value",
+        "student_subject_results",
+        "behavior_score",
+        "literature",
+        "school_id",
+    ]:
+        assert key not in str(sent)
+    assert "dummy-test-value" not in str(result)
+    post(dict(body, prompt="Điểm Toán dưới 5"), "natural", "math", 422)
+    function["name"] = "query_student_behavior"
+    post(body, "natural", "math", 403)
+    function["arguments"] = "SELECT 1"
+    post(body, "natural", "math", 422)
+
+
+def test_bounds_and_classes():
+    post(spec(condition(CLASS, "in", ["10A1", "10A2"])), status=403)
+    post(
+        {"prompt": examples[0][0].replace("tôi", "10A2"), "provider": "mock"},
+        "natural",
+        status=403,
+    )
+    post({"prompt": "x" * 17000}, "natural", status=413)
+    post(spec(), user="unknown", status=403)
+    post(spec(condition(BEH, "between", [80, 50])), status=422)
+    assert post(spec(condition(BEH, "between", [0, 100])))["rows"] == [dict(value=40)]
+
+
+def test_cost(monkeypatch):
+    from backend.llm.pricing import estimate
+
+    monkeypatch.setenv("LLM_PROVIDER", "openai")
+    monkeypatch.setenv("LLM_BASE_URL", "https://api.anthropic.com/v1")
+    monkeypatch.setenv("LLM_MODEL", "claude-haiku-5-5")
+    monkeypatch.setenv("USD_VND", "26000")
+
+    def price(n, m, c=0):
+        return estimate(
+            "openai", dict(prompt_tokens=n, completion_tokens=m, cached_tokens=c)
+        )
+
+    assert price(6415, 349)["usd"] == 0.000816
+    assert price(6415, 349)["vnd"] == 21.22
+    assert price(100000, 0)["usd"] == 0.01
+    assert price(100001, 1)["usd"] == 0.050003
+    assert price(100, 0, 100)["usd"] == 0.000001
+    assert estimate("openai", {}) is None
+    assert post(spec())["cost"]["usd"] == 0
+    assert (
+        post(dict(prompt=examples[0][0], provider="mock"), "natural")["cost"]["usd"]
+        == 0
+    )
+    monkeypatch.setenv("LLM_MODEL", "other")
+    assert price(1, 1) is None
+
+
+def test_invalid_call_cost(monkeypatch):
+    import httpx
+
+    monkeypatch.setenv("LLM_PROVIDER", "openai")
+    monkeypatch.setenv("LLM_BASE_URL", "https://api.anthropic.com/v1")
+    monkeypatch.setenv("LLM_MODEL", "claude-haiku-5-5")
+
+    def stub(url, **kwargs):
+        return httpx.Response(
+            200,
+            request=httpx.Request("POST", url),
+            json=dict(
+                usage=dict(prompt_tokens=1000, completion_tokens=100), choices=[]
+            ),
+        )
+
+    monkeypatch.setattr(main.model.httpx, "post", stub)
+    assert (
+        post(dict(provider="openai", prompt="test"), "natural", status=422)["cost"][
+            "usd"
+        ]
+        == 0.00015
+    )
+
+
+def test_overall(reference):
+    q = examples[-1][1]
+    assert (
+        post(
+            dict(prompt="thằng nào có điểm trung bình thấp nhất", provider="mock"),
+            "natural",
+        )["rows"]
+        == expected(reference)[-1]
+    )
+    assert "overall_average" not in client.get("/api/tools?user=math").text
+    post({**q, "scope": "my_teaching_classes"}, user="math", status=403)
+    post(spec(condition("overall_average", "gt", 10.1)), status=422)
+    data = post(spec(fields=["overall_average"]))["rows"]
+    for r, item in zip(reference, data, strict=True):
+        assert item["overall_average"] == pytest.approx(
+            mean(r[k] for k in db.subjects if r[k] is not None)
+        )
+
+
+@pytest.mark.parametrize("index", range(10))
+def test_unusual_prompts(index, seeded, monkeypatch):
+    import json
+    from pathlib import Path
+
+    from benchmarks import stress
+
+    case = json.loads(
+        (LOGS / "stress-results.jsonl").read_text(encoding="utf8").splitlines()[index]
+    )
+    user, prompt = stress.cases[index]
+    assert (user, prompt) == (case["user"], case["prompt"])
+    if index < 7:
+        expected = stress.reference(
+            Path(seeded.execute("PRAGMA database_list").fetchone()[2])
+        )
+        actual = post(case["args"], user=user)["rows"]
+        assert actual == case["actual"]
+        if index == 3:
+            for row, (name, score) in zip(actual, expected[index], strict=True):
+                assert row[NAME] == name and row["overall_average"] == pytest.approx(
+                    score
+                )
+        else:
+            assert actual == [dict(value=expected[index])]
+    else:
+        monkeypatch.setattr(
+            main.model, "remote", lambda *_: pytest.fail("unexpected paid call")
+        )
+        result = post(
+            dict(prompt=prompt, provider="openai"),
+            "natural",
+            user,
+            422 if index == 8 else 403,
+        )
+        assert ["quyền xem lớp", "lớp nào", "Ngữ văn"][index - 7] in result["error"]
+        assert result["cost"]["usd"] == 0 and result["stages"][10]["status"] == "skip"
+
+
+def test_router_fallback_and_permissions():
+    from backend.llm import routing
+
+    tools = main.tools("home1")
+    assert set(routing.hybrid("???", tools)["retrieved"]) == set(tools)
+    assert routing.hybrid("Nghỉ học và điểm văn minh thấp", tools)["retrieved"] == [
+        "query_student_performance"
+    ]
+    assert (
+        routing.hybrid("Ai có tên Trần Minh An?", tools)["method"]
+        == "Độ tương đồng TF-IDF"
+    )
+    assert routing.hybrid("nghỉ học", main.tools("math"))["retrieved"] == [
+        "query_student_performance"
+    ]
+
+
+def test_routing_trace(monkeypatch):
+    body = dict(prompt=examples[0][0], provider="openai")
+
+    def wrong_tool(*args):
+        return "query_student_behavior", spec(dataset="student_behavior"), {}
+
+    monkeypatch.setattr(main.model, "remote", wrong_tool)
+    route = post(body, "natural", status=403)["routing"]
+    assert len(route["authorized"]) == 4 and route["retrieved"] == [
+        "query_student_performance"
+    ]
+    assert route["selected"] == "query_student_behavior" and route["executed"] is None
+    assert "routing" not in post(spec(), "compile")
+    for prompt, q in examples:
+        route = post(dict(prompt=prompt, provider="mock"), "natural")["routing"]
+        assert route["executed"] == route["selected"] == "query_" + q["dataset"]
+        assert route["selected"] in route["retrieved"]
+
+
+def test_hybrid_results():
+    import json
+
+    def read(name):
+        return [
+            json.loads(line)
+            for line in (LOGS / name).read_text(encoding="utf8").splitlines()
+        ]
+
+    old, new = read("stress-results.jsonl"), read("stress-hybrid.jsonl")
+    assert len(old) == len(new) == 10
+    for i, (a, b) in enumerate(zip(old, new)):
+        assert (a["user"], a["prompt"], a["actual"]) == (
+            b["user"],
+            b["prompt"],
+            b["actual"],
+        )
+        r = b["routing"]
+        if i < 7:
+            assert len(r["authorized"]) == 4 and r["retrieved"] == [r["selected"]] == [
+                r["executed"]
+            ]
+            assert post(b["args"])["rows"] == a["actual"]
+        else:
+            assert b["status"] == [403, 422, 403][i - 7] and b["cost"]["usd"] == 0
+            assert not r["retrieved"] and not r["selected"] and not r["executed"]
+
+
+@pytest.mark.parametrize("mode,n", [("baseline", 4), ("hybrid", 1), ("optimized", 1)])
+def test_modes(mode, n):
+    result = post(dict(mode=mode, prompt=examples[0][0], provider="mock"), "natural")
+    assert len(result["routing"]["retrieved"]) == n
+    assert result["routing"]["source"] == "mock"
+    assert result["rows"] == post(examples[0][1])["rows"]
+
+
+def test_v2_cache(monkeypatch):
+    from backend.llm import optimized
+
+    optimized.cache.clear()
+    calls = []
+
+    def stub(prompt, u, tools, provider, usage, compact):
+        assert compact
+        calls.append(u["id"])
+        return (
+            "query_student_performance",
+            dict(op="count", where=[["math", "lt", 6]]),
+            {},
+        )
+
+    monkeypatch.setattr(main.model, "remote", stub)
+    body = dict(mode="optimized", provider="openai", prompt="Toán dưới 6 có mấy người?")
+    first = post(body, "natural")
+    again = post(body, "natural")
+    assert again["routing"]["source"] == "cache" and again["cost"]["usd"] == 0
+    assert again["rows"] == first["rows"]
+    assert all(step["status"] == "ok" for step in again["stages"][4:])
+    post(body, "natural", "home2")
+    post(dict(body, prompt="Toán không dưới 6 có mấy người?"), "natural")
+    assert calls == ["home1", "home2", "home1"]
+    optimized.cache.clear()
+
+
+def test_v2_local_and_permissions(monkeypatch):
+    body = dict(mode="optimized", provider="openai", prompt=examples[0][0])
+    result = post(body, "natural")
+    assert result["routing"]["source"] == "rule" and result["cost"]["usd"] == 0
+    assert result["rows"] == post(examples[0][1])["rows"]
+    monkeypatch.setattr(
+        main.model,
+        "remote",
+        lambda *a: (
+            "query_student_performance",
+            dict(op="count", room="10A1", where=["AND", ["english", "lt", 5]]),
+            {},
+        ),
+    )
+    post(
+        dict(body, prompt="Lớp 10A1 có bao nhiêu bạn điểm thấp?"),
+        "natural",
+        "math",
+        403,
+    )
+    post(dict(body, mode="unknown"), "natural", status=422)
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {"role": "admin"},
+        {"sql": "SELECT 1"},
+        {"where": []},
+        {"where": [["math", "lt", 20]]},
+        {"where": ["OR", ["math", "lt", 5], ["unknown", "gt", 0]]},
+        {"where": ["math", "lt", True]},
+        {"where": ["AND", ["OR", ["AND", ["OR", ["math", "lt", 5]]]]]},
+        {"fields": ["math"], "sort": ["english"]},
+    ],
+)
+def test_compact_invalid(monkeypatch, payload):
+    monkeypatch.setattr(
+        main.model,
+        "remote",
+        lambda *a: ("query_student_performance", dict(op="count", **payload), {}),
+    )
+    post(
+        dict(mode="optimized", provider="openai", prompt="Điểm Toán thấp?"),
+        "natural",
+        status=422,
+    )
+
+
+@pytest.mark.parametrize(
+    "prompt,dataset",
+    [
+        ("Tôi muốn xem nhận xét của giáo viên", "teacher_feedback"),
+        ("Điểm văn minh trung bình của lớp?", "student_behavior"),
+        ("Thống kê toàn trường về chuyên cần", "student_attendance"),
+        ("Em nào có điểm Anh kém và nghỉ học nhiều?", "student_performance"),
+        ("Tôi muốn biết ai có điểm thấp", "student_performance"),
+    ],
+)
+def test_vietnamese_router(prompt, dataset):
+    from backend.llm import optimized
+
+    assert optimized.route(prompt, main.tools("home1"))["retrieved"] == [
+        "query_" + dataset
+    ]

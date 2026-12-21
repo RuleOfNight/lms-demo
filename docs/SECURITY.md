@@ -1,0 +1,18 @@
+# Ranh giới an toàn của bản mẫu
+
+Chỉ chạy trên localhost với dữ liệu giả. Bất kỳ ai truy cập được máy chủ đều có thể chọn quản trị viên. Danh tính do máy chủ định nghĩa sẵn, độc lập với các bản ghi phân công giả lập. Không có xác thực thật.
+
+| user | Phạm vi mặc định | Quyền |
+|---|---|---|
+| home1, home2 | my_homeroom | 10A1 hoặc 10A2 trường 1, mọi môn và tập dữ liệu |
+| other | my_homeroom | 10A1 trường 2 |
+| math | my_teaching_classes | 10A1–10A3 trường 1, chỉ điểm Toán, không sum |
+| admin | my_school | Mọi lớp trường 1, mọi kỳ |
+
+Giáo viên chỉ xem hai kỳ năm 2025–2026. Mọi vai trò dùng được selected_class trong danh sách đã cấp. Máy chủ từ chối lớp ngoài phạm vi, kiểm tra quyền đối với mọi trường tham chiếu kể cả lọc, nhóm, thứ tự và chỉ số. Biểu thức bắt buộc về trường, lớp và kỳ luôn kết hợp AND với toàn bộ nhóm người dùng. Các giá trị lọc được liên kết bằng tham số. Không có API thực thi SQL.
+
+Chỉ gửi câu hỏi, tên lớp được phép và lược đồ nghiệp vụ đến mô hình. Khóa dịch vụ chỉ nằm trong tiêu đề HTTP của yêu cầu tới đầu cuối cấu hình. Không gửi kết quả, SQL hay thông tin đăng nhập cơ sở dữ liệu. Không nhập bí mật hoặc dữ liệu thật vào câu hỏi hay JSON vì trình kiểm tra hiển thị đầu vào. Phản hồi văn bản tự do của mô hình bị bỏ qua. Mọi đối số đều không đáng tin cậy.
+
+Giới hạn thân yêu cầu 16 KiB, câu hỏi 1.500 ký tự. SQLite mở mode=ro và kiểm tra thời hạn sau từng 500 lệnh máy ảo. Chỉ db.py có kết nối ghi. Thời hạn này không phải hạn cứng cho toàn bộ HTTP.
+
+Trước khi triển khai thật cần xác thực, phân quyền theo lịch sử phân công, tài khoản DB chỉ đọc, hạn mức và nhật ký kiểm toán, kiểm soát đầu cuối mô hình, ẩn SQL và tham số, chính sách bảo vệ dữ liệu học sinh và đánh giá sai lệch ý định. Câu hợp lệ vẫn có thể khác ý người hỏi. Cơ chế phát hiện lớp mơ hồ chỉ bao phủ mẫu tiếng Việt thông dụng.
