@@ -3,6 +3,7 @@ import math
 import os
 import re
 import time
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
@@ -18,6 +19,7 @@ from backend.llm.pricing import estimate
 from backend.llm.routing import hybrid
 from backend.paths import DIST
 from backend.query import compiler, executor
+from backend.storage.bootstrap import ensure_demo
 
 
 def invalid_number(s):
@@ -31,7 +33,13 @@ def finite(s):
     return value
 
 
-app = FastAPI()
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    await run_in_threadpool(ensure_demo, executor.DB)
+    yield
+
+
+app = FastAPI(lifespan=lifespan)
 app.include_router(studio.router)
 
 

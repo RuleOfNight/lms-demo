@@ -32,8 +32,6 @@ Từ thư mục lms-poc, chạy
 ```powershell
 python -m venv .venv
 .venv/Scripts/python -m pip install -r requirements.txt
-.venv/Scripts/python -m backend.storage.db
-.venv/Scripts/python -m backend.storage.seed_billing
 npm.cmd ci
 npm.cmd run build
 .venv/Scripts/python -m uvicorn main:app --port 8000
@@ -41,7 +39,16 @@ npm.cmd run build
 
 Mở http://127.0.0.1:8000. Lần sau chỉ cần lệnh cuối. Trên Linux hoặc macOS, dùng .venv/bin/python và npm. Khi phát triển giao diện, chạy thêm `npm run dev` ở cửa sổ khác. Vite chuyển /api về cổng 8000. Sau khi biên dịch lại giao diện, khởi động lại API nếu trước đó chưa có dist.
 
-**Dataset V3** · [Quét, duyệt và publish dữ liệu học phí](docs/V3.md). Nếu đã có bảng mở rộng, db.py sẽ dừng để bảo vệ dữ liệu. Muốn tạo mới, dừng máy chủ rồi lưu riêng data/demo.db và data/demo.catalog.json trước khi chạy lại hai lệnh Python tạo dữ liệu.
+## Triển khai trên Render
+
+- Build Command `pip install -r requirements.txt && npm ci && npm run build`
+- Start Command `uvicorn main:app --host 0.0.0.0 --port $PORT`
+
+Khi thiếu `data/demo.db`, FastAPI tự tạo dữ liệu mẫu và bảng học phí trước khi nhận truy vấn. Nếu file đã tồn tại, ứng dụng giữ nguyên dữ liệu. Không cần đưa DB hay `.env` lên GitHub. Đặt biến môi trường mô hình trên Render nếu dùng AI.
+
+Kiểm tra `/api/health` trả `"ready": true`, chọn mô phỏng và chạy câu mẫu thứ hai với GVCN 10A1. Kết quả gồm 10 học sinh.
+
+**Dataset V3** · [Quét, duyệt và publish dữ liệu học phí](docs/V3.md). Trên bản triển khai mới, cần duyệt và publish trước khi tra cứu học phí. Nếu không có bộ nhớ bền vững, thay đổi cục bộ và mapping đã duyệt có thể mất sau khi triển khai lại. Muốn tạo mới DB, dừng máy chủ rồi lưu riêng data/demo.db và data/demo.catalog.json trước khi khởi động lại.
 
 **Khởi tạo lại khi chỉ có bảng lõi** bằng cách dừng máy chủ rồi chạy lại db.py. Lệnh này xóa và tạo lại toàn bộ bảng mẫu trong demo.db. Hạt giống 625 tạo 1.200 học sinh, 30 lớp, 3 trường, 4 học kỳ và 38.400 bản ghi điểm cho 8 môn. Học kỳ hiện tại cố định là kỳ 2 năm 2025–2026.
 

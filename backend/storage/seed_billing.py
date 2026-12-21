@@ -1,12 +1,13 @@
 """Synthetic snapshot only. Re-running keeps existing rows."""
 
 import sqlite3
+from contextlib import closing
 
 from backend.storage.db import DB
 
 
 def install(path=DB):
-    with sqlite3.connect(path) as conn:
+    with closing(sqlite3.connect(path)) as conn, conn:
         conn.execute("PRAGMA foreign_keys=ON")
         conn.execute("""CREATE TABLE IF NOT EXISTS billing_term_snapshot (
             id INTEGER PRIMARY KEY,
