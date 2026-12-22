@@ -151,6 +151,83 @@ def test_chat_answers():
     assert "answer" not in post(examples[0][1], user="math", status=403)
 
 
+def chat(prompt, previous=None, user="home1", status=200, provider="mock", mode="optimized"):
+    payload = {"prompt": prompt, "provider": provider, "mode": mode}
+    if previous:
+        payload["context"] = previous["context"]
+    return post(payload, "natural", user, status)
+
+
+@pytest.mark.parametrize("mode", ["optimized", "hybrid", "baseline"])
+def test_follow_up_student(mode, monkeypatch):
+    first = chat("Học sinh nào điểm thấp nhất lớp?", mode=mode)
+    assert set(first["rows"][0]) == {NAME, "overall_average"}
+    assert first["stages"][10]["output"] == first["rows"]
+    monkeypatch.setattr(
+        main.model, "remote", lambda *args: pytest.fail("unexpected model call")
+    )
+    second = chat(
+        "Thế điểm Toán của bạn ấy bao nhiêu?", first, provider="openai", mode=mode
+    )
+    assert second["rows"] == [{NAME: first["rows"][0][NAME], GRADE: 3}]
+    assert "Trần Khánh Anh được 3,00 điểm môn Toán" in second["answer"]
+    assert second["routing"]["contextual"] and second["cost"]["usd"] == 0
+    assert "context" not in second["stages"][0]["output"]
+    assert second["stages"][9]["output"]["context_student"] == "[ngữ cảnh]"
+    third = chat("Còn môn Văn?", second)
+    assert third["rows"][0][GRADE] == 0.7
+    previous = chat("Còn học kỳ trước?", third)
+    assert previous["rows"][0][GRADE] == 10
+    assert "2025–2026" in previous["answer"]
+    assert chat("Em đó nghỉ mấy buổi?", second)["rows"][0][ABS] == 3
+    assert chat("Còn điểm văn minh?", second)["rows"][0][NAME] == first["rows"][0][NAME]
+    if mode == "optimized":
+        local = chat("Học sinh nào điểm thấp nhất lớp?", provider="openai")
+        assert local["rows"] == first["rows"] and local["routing"]["source"] == "rule"
+
+
+def test_follow_up_disambiguates_duplicate_names(reference):
+    listed = chat(examples[5][0])
+    assert listed["rows"][0][NAME] == listed["rows"][1][NAME]
+    question = chat("Điểm Toán của bạn ấy?", listed, status=422)
+    assert "thứ mấy" in question["error"] and "rows" not in question
+    for i in (1, 2):
+        reply = chat(f"Bạn thứ {i}", question)
+        assert reply["rows"] == [
+            {NAME: reference[i - 1][NAME], GRADE: reference[i - 1]["math"]}
+        ]
+    chat("Bạn thứ 0", question, status=422)
+    chat("Bạn thứ 999", question, status=422)
+
+
+def test_follow_up_aggregate_keeps_filters_and_scope():
+    first = chat(examples[0][0])
+    other = chat("Còn môn Văn?", first)
+    assert other["rows"] == post(spec(grade("literature")))["rows"]
+    assert chat("Còn Toán?", first)["rows"] == first["rows"]
+    chat("Bạn ấy có điểm Toán bao nhiêu?", other, status=422)
+    assert "context" not in chat(examples[6][0], first)
+
+
+def test_follow_up_requires_valid_context_and_permissions(monkeypatch):
+    from backend import conversation
+
+    prompt = "Điểm Toán của bạn ấy?"
+    chat(prompt, status=422)
+    chat(prompt, {"context": "0" * 32}, status=422)
+    first = chat(examples[18][0])
+    for user in ("other", "home2", "admin"):
+        chat(prompt, first, user, 403)
+    chat("Điểm Toán của bạn ấy lớp 10A2?", first, status=403)
+    chat("Điểm Toán của bạn ấy kỳ 2024-1?", first, status=403)
+    math = chat(examples[1][0].replace("lớp tôi", "lớp 10A1"), user="math")
+    chat("Điểm Văn bạn thứ hai?", math, "math", 403)
+    chat("Bạn thứ hai nghỉ mấy buổi?", math, "math", 403)
+    expired = (0, conversation.recall(first["context"], main.identity("home1")))
+    monkeypatch.setitem(conversation._turns, first["context"], expired)
+    chat(prompt, first, status=422)
+
+
 @pytest.mark.parametrize(
     "change",
     [

@@ -9,7 +9,7 @@ from functools import lru_cache
 from threading import Lock
 
 from backend import policy as p
-from backend.llm.examples import grade, spec
+from backend.llm.examples import asks_lowest_average, grade, lowest_average, spec
 from backend.llm.routing import PERF, hybrid
 
 cache = OrderedDict()
@@ -72,6 +72,8 @@ def fast(prompt, u):
     if "my_homeroom" not in u["scopes"]:
         return
     s = prompt.strip().lower().rstrip("?.").strip()
+    if asks_lowest_average(s):
+        return lowest_average
     if s in (
         "sĩ số lớp tôi",
         "lớp tôi có bao nhiêu học sinh",

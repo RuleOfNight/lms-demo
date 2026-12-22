@@ -13,6 +13,14 @@
 
 GET /api/health và /api/demo/users công khai trong bản mẫu. GET /api/tools, /api/catalog, /api/examples cần tham số user. POST /api/query/natural?user=home1 nhận {"prompt":"…","provider":"mock"}. Thay natural bằng validate, compile hoặc execute để gửi trực tiếp đối tượng DSL. Validate dừng sau kế hoạch. Compile chỉ tạo câu lệnh và tham số. Execute luôn kiểm tra lại từ đầu. Mã 403 từ chối quyền, 422 báo truy vấn sai, 413 báo quá dài.
 
+## Ngữ cảnh hội thoại
+
+Nếu phản hồi có `context`, gửi mã này cùng `prompt` ở lượt natural tiếp theo. Khi cần xác định vị trí trong danh sách, API trả 422 kèm câu hỏi làm rõ và mã mới để dùng cho câu trả lời như “bạn thứ 2”. Khi truy vấn mới thành công mà không có mã, bỏ mã cũ. JSON thủ công không dùng mã hội thoại.
+
+[conversation.py](../backend/conversation.py) giữ tối đa 512 mã trong mỗi tiến trình. Mỗi mã có hiệu lực tối đa 30 phút, gắn với tài khoản và trường. Khi tiến trình khởi động lại hoặc mã bị loại, cần hỏi lại. Bản demo dùng một tiến trình. Nếu chạy nhiều worker, cần kho dùng chung hoặc định tuyến cùng phiên về cùng worker.
+
+Máy chủ lưu mã học sinh theo thứ tự kết quả, lớp, kỳ và chỉ số hoặc truy vấn thống kê lõi không dùng tên học sinh. Mã ngữ cảnh và kết quả cũ không đi vào yêu cầu mô hình. Các mẫu hỏi tiếp được xử lý cục bộ, kiểm tra quyền và đọc lại dữ liệu. Ràng buộc mã học sinh được ghép bằng AND khi biên dịch. Cột nội bộ được gỡ khỏi kết quả, mã học sinh được ẩn ở bước xem tham số.
+
 ## Mở rộng
 
 Dùng [quản lý dataset](V3.md) cho bảng chỉ số theo lượt ghi danh. [backend/studio.py](../backend/studio.py) xác nhận khóa ngoại và tính duy nhất trước khi công bố. [backend/llm/cross.py](../backend/llm/cross.py) kiểm tra phạm vi, chỉ số và môn học. [backend/llm/optimized.py](../backend/llm/optimized.py) tạo tool rút gọn trước khi gọi mô hình.

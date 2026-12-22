@@ -56,11 +56,21 @@ Kiểm tra `/api/health` trả `"ready": true`, chọn mô phỏng và chạy c�
 
 ## Dùng thử
 
-Trong **Trò chuyện**, nhập câu hỏi hoặc chọn câu mẫu rồi nhấn **Gửi** hay Enter. Shift + Enter để xuống dòng. Chế độ ngoại tuyến chỉ nhận câu mẫu. Dùng **Xem bảng dữ liệu** để đối chiếu kết quả mới nhất. Chuyển sang **JSON thủ công** để sửa truy vấn, kiểm tra, biên dịch và xem SQL.
+Trong **Trò chuyện**, nhập câu hỏi hoặc chọn câu mẫu rồi nhấn **Gửi** hay Enter. Shift + Enter để xuống dòng. Chế độ ngoại tuyến hỗ trợ câu mẫu và hỏi tiếp. Dùng **Xem bảng dữ liệu** để đối chiếu kết quả mới nhất. Chuyển sang **JSON thủ công** để chạy truy vấn độc lập, kiểm tra, biên dịch và xem SQL.
 
 API trả thêm `answer` cùng `rows` sau khi thực thi. [Bước tạo câu trả lời](backend/query/answer.py) diễn đạt kết quả bằng tiếng Việt theo mẫu, không gọi thêm mô hình. Chat và bảng hiển thị điểm với hai chữ số sau dấu phẩy. Dữ liệu trong `rows`, điều kiện lọc và thứ tự xếp hạng vẫn dùng giá trị gốc.
 
-Mỗi câu hỏi được xử lý độc lập. Giao diện giữ tối đa 30 lượt trong bộ nhớ và xóa khi tải lại, đổi người dùng, đổi nhà cung cấp, chuyển sang Dataset hoặc mở cuộc trò chuyện mới.
+## Hỏi tiếp
+
+Thử với GVCN 10A1 ở chế độ ngoại tuyến hoặc Optimized V5.
+
+1. “Học sinh nào điểm thấp nhất lớp?” sẽ tìm học sinh có điểm trung bình chung thấp nhất.
+2. “Thế điểm Toán của bạn ấy bao nhiêu?” sẽ tra điểm Toán của đúng học sinh đó, kể cả khi trùng tên.
+3. “Còn môn Văn?” sẽ đổi môn. “Còn học kỳ trước?” sẽ giữ môn và đổi kỳ.
+
+Sau một danh sách, có thể hỏi “Điểm Toán của bạn thứ 2?”. Nếu chỉ nói “bạn ấy”, chatbot sẽ hỏi lại số thứ tự. Sau thống kê “Lớp tôi học kỳ này có bao nhiêu học sinh điểm Toán dưới 5?”, thử “Còn môn Văn?” để giữ lớp, kỳ và điều kiện dưới 5.
+
+Giao diện hiển thị tối đa 30 lượt. Chatbot dùng ngữ cảnh gần nhất còn hiệu lực cho các mẫu hỏi tiếp được hỗ trợ. **Bỏ ngữ cảnh** giữ lịch sử trên màn hình. Tải lại trang, đổi người dùng, đổi nhà cung cấp, chuyển sang Dataset hoặc mở cuộc trò chuyện mới sẽ xóa lịch sử và ngữ cảnh trên trình duyệt.
 
 ## Kết nối mô hình
 

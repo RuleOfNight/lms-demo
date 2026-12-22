@@ -1,4 +1,13 @@
+import re
+
 from backend.policy import ABS, BEH, CLASS, FB, GRADE, LATE, NAME, OVERALL, A, B, F, P
+
+
+def asks_lowest_average(text):
+    return re.fullmatch(
+        r"(?:ai|học sinh nào|bạn nào|em nào) (?:có )?điểm (?:trung bình (?:chung )?)?thấp nhất (?:trong )?lớp(?: tôi| mình)?",
+        text,
+    )
 
 questions = [
     "Lớp tôi học kỳ này có bao nhiêu học sinh điểm Toán dưới 5?",
@@ -60,6 +69,9 @@ def spec(*items, dataset=P, operation="count", fields=None, sort=None, **kw):
 low = condition(BEH, "lt", 70)
 either = group(grade(), grade("literature"), logic="OR")
 complex_query = spec(low, either, fields=[BEH])
+lowest_average = spec(
+    condition(OVERALL, "is_not_null"), fields=[OVERALL], sort=OVERALL, limit=1
+)
 examples = list(
     zip(
         questions,
@@ -91,12 +103,7 @@ examples = list(
             spec(grade(), low),
             complex_query,
             spec(condition(FB, "eq", 0), dataset=F),
-            spec(
-                condition(OVERALL, "is_not_null"),
-                fields=[OVERALL],
-                sort=OVERALL,
-                limit=1,
-            ),
+            lowest_average,
         ],
         strict=True,
     )

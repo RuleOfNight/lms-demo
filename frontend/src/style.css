@@ -308,6 +308,24 @@ textarea {
 .reply.failed {
   background: #fff6ee;
 }
+.chatContext {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--muted);
+  margin: 10px 0 -6px;
+}
+.chatContext strong,
+.chatContext svg {
+  color: var(--blue);
+}
+.chatContext button {
+  font-size: 12px;
+  margin-left: auto;
+  padding: 6px;
+}
 .composer {
   min-height: 64px;
   margin: 14px 0 8px;

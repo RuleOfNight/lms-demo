@@ -6,7 +6,7 @@ from typing import Protocol
 import httpx
 
 from backend import policy as p
-from backend.llm.examples import examples
+from backend.llm.examples import asks_lowest_average, examples
 
 
 def available(u):
@@ -119,7 +119,7 @@ def select_all(prompt, tools):
 
 def mock(prompt, u):
     normalize = lambda s: " ".join(s.lower().split()).rstrip(".?")
-    if normalize(prompt) in (
+    if asks_lowest_average(normalize(prompt)) or normalize(prompt) in (
         "thằng nào có điểm trung bình thấp nhất",
         "ai có điểm trung bình thấp nhất",
     ):

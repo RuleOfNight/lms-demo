@@ -1,4 +1,4 @@
-from sqlalchemy import and_, distinct, func, or_, select, true
+from sqlalchemy import and_, bindparam, distinct, func, or_, select, true
 from sqlalchemy.dialects.sqlite import dialect
 
 from backend import policy as p
@@ -61,7 +61,7 @@ def predicate(node, resolve):
     }[node.operator]()
 
 
-def build(plan: p.Plan, resolve=expression):
+def build(plan: p.Plan, resolve=expression, *, remember=False, student=None):
     # Studio truyền hàm resolve để ánh xạ cả trường mới như học phí sang biểu thức SQL.
     q = plan.query
     e = db.enrollment
@@ -75,6 +75,11 @@ def build(plan: p.Plan, resolve=expression):
         source = source.join(db.subject, true())
         mandatory.append(db.subject.c.code.in_(plan.subjects))
     columns = {k: resolve(k, q.subject).label(k) for k in q.fields + q.group_by}
+    if remember:
+        columns["_student"] = e.c.student.label("_student")
+        columns["_room"] = db.room.c.name.label("_room")
+    if student is not None:
+        mandatory.append(e.c.student == bindparam("context_student", student))
     if not q.fields:
         value = (
             func.count(distinct(e.c.student))

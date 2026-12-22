@@ -86,6 +86,7 @@ type User = {
 type Sample = [string, Record<string, unknown>];
 type Row = Record<string, string | number | null>;
 type Route = {
+  contextual?: boolean;
   source?: string;
   attempts?: number;
   authorized: string[];
@@ -106,7 +107,7 @@ function Routing({ route, mock }: { route: Route; mock: boolean }) {
     ["Được phép", route.authorized],
     ["Router chọn", route.retrieved],
     [
-      mock ? "Mô phỏng chọn" : "LLM chọn",
+      route.contextual ? "Theo ngữ cảnh" : mock ? "Mô phỏng chọn" : "LLM chọn",
       route.selected ? [route.selected] : [],
     ],
     ["Đã thực thi", route.executed ? [route.executed] : []],
@@ -151,6 +152,7 @@ function Routing({ route, mock }: { route: Route; mock: boolean }) {
   );
 }
 type Result = {
+  context?: string;
   answer?: string;
   routing?: Route;
   error?: string;
@@ -279,6 +281,7 @@ function App() {
   const [strategy, changeStrategy] = useState<Strategy>("optimized");
   const [history, save] = useState<Partial<Record<Strategy, Result>>>({});
   const [turns, setTurns] = useState<Turn[]>([]);
+  const [context, setContext] = useState<{ token: string; label: string }>();
   const [pending, setPending] = useState("");
   const lastQuestion = turns.at(-1)?.question;
   const input = useRef<HTMLTextAreaElement>(null);
@@ -303,6 +306,7 @@ function App() {
   };
   function resetChat() {
     clear();
+    setContext(undefined);
     setTurns([]);
     setPrompt("");
     edit("");
@@ -375,10 +379,26 @@ function App() {
         headers: { "Content-Type": "application/json" },
         body:
           action === "natural"
-            ? JSON.stringify({ prompt: s, provider: model, mode: strategy })
+            ? JSON.stringify({
+                prompt: s,
+                provider: model,
+                mode: strategy,
+                context: context?.token,
+              })
             : source,
       });
       const data: Result = await r.json();
+      if (chat && (r.ok || data.context)) {
+        const students = data.rows?.[0]?.student_name ? data.rows : undefined;
+        const label = students
+          ? students.length === 1
+            ? String(students[0].student_name)
+            : `Danh sách ${students.length} học sinh`
+          : r.ok
+            ? "Thống kê vừa hỏi"
+            : context?.label || "";
+        setContext(data.context ? { token: data.context, label } : undefined);
+      }
       set(data);
       if (action === "natural" && data.stages)
         save((previous) => ({ ...previous, [strategy]: data }));
@@ -389,7 +409,7 @@ function App() {
       } else if (action === "compile") view(2);
       else if (action === "validate") view(1);
       else if (chat) {
-        edit(pretty(data.stages?.[4].output));
+        edit(data.routing?.contextual ? "" : pretty(data.stages?.[4].output));
         respond(
           data.answer ||
             "Mình chưa nhận được câu trả lời. Bạn có thể xem dữ liệu trong bảng bên dưới.",
@@ -523,7 +543,7 @@ function App() {
                   setProvider(e.target.value);
                 }}
               >
-                <option value="mock">Ngoại tuyến · Chỉ câu mẫu</option>
+                <option value="mock">Ngoại tuyến · Câu mẫu và hỏi tiếp</option>
                 <option value="openai">AI · Hỏi tự do (API)</option>
                 <option value="ollama">Ollama · Cục bộ</option>
               </select>
@@ -602,7 +622,11 @@ function App() {
                             set(prev);
                             warn(prev.error || "");
                             if (prev.stages?.[4].output)
-                              edit(pretty(prev.stages[4].output));
+                              edit(
+                                prev.routing?.contextual
+                                  ? ""
+                                  : pretty(prev.stages[4].output),
+                              );
                           }
                         }}
                       >
@@ -612,7 +636,9 @@ function App() {
                   </div>
                   <small>
                     {strategies[strategy][1]}
-                    {provider === "mock" ? " Chỉ hỗ trợ câu mẫu." : ""}
+                    {provider === "mock"
+                      ? " Hỗ trợ câu mẫu và hỏi tiếp về học sinh."
+                      : ""}
                   </small>
                 </div>
               )}
@@ -631,6 +657,18 @@ function App() {
                   }
                 />
               )}
+              {!manual && context && !pending && (
+                <div className="chatContext">
+                  <MessageSquareText /> Hỏi tiếp về{" "}
+                  <strong>{context.label}</strong>
+                  <button
+                    title="Bỏ ngữ cảnh"
+                    onClick={() => setContext(undefined)}
+                  >
+                    Bỏ ngữ cảnh
+                  </button>
+                </div>
+              )}
               <textarea
                 ref={input}
                 aria-label={manual ? "Truy vấn" : "Câu hỏi"}
@@ -640,10 +678,12 @@ function App() {
                 value={manual ? source : prompt}
                 placeholder={
                   manual
-                    ? "Nhập JSON…"
-                    : provider === "mock"
-                      ? "Chọn câu hỏi mẫu…"
-                      : "Nhập câu hỏi của bạn…"
+                    ? "Nhập JSON độc lập. Bộ lọc học sinh từ trò chuyện chỉ áp dụng trong chat."
+                    : context
+                      ? "Hỏi tiếp hoặc nhập câu hỏi mới…"
+                      : provider === "mock"
+                        ? "Chọn câu hỏi mẫu…"
+                        : "Nhập câu hỏi của bạn…"
                 }
                 onChange={(e) => {
                   if (manual) clear();
@@ -694,7 +734,7 @@ function App() {
                   <>
                     <small>
                       {provider === "mock"
-                        ? "Mô phỏng · Chỉ câu mẫu"
+                        ? "Mô phỏng · Câu mẫu và hỏi tiếp"
                         : "Enter để gửi · Shift + Enter để xuống dòng"}
                     </small>
                     {!prompt && lastQuestion && (

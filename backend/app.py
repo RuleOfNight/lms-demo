@@ -11,6 +11,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import ValidationError
 from starlette.concurrency import run_in_threadpool
 
+from backend import conversation
 from backend import policy as p
 from backend import studio
 from backend.llm import cross, optimized
@@ -87,6 +88,7 @@ def pipeline(action, u, body, start, retrieve: model.Retriever = hybrid):
     result = dict(stages=stages, provider="manual")
     paid = False
     key = None
+    followup = None
 
     def step(n, fn):
         nonlocal index
@@ -108,6 +110,11 @@ def pipeline(action, u, body, start, retrieve: model.Retriever = hybrid):
         )
         p.require(isinstance(raw, dict), "Cần đối tượng JSON.")
         if action == "natural":
+            token = raw.pop("context", None)
+            p.require(
+                token is None or (isinstance(token, str) and len(token) == 32),
+                "Mã ngữ cảnh không hợp lệ.",
+            )
             provider = raw.get("provider", os.getenv("LLM_PROVIDER", "mock"))
             prompt = raw.get("prompt")
             mode = raw.get("mode", "hybrid")
@@ -146,6 +153,7 @@ def pipeline(action, u, body, start, retrieve: model.Retriever = hybrid):
             constraints = {}
 
             def select_tools():
+                nonlocal followup
                 # Early feedback only. The complete DSL is independently authorized below.
                 if not set(requested) <= set(u["classes"]):
                     raise p.Denied(
@@ -159,6 +167,21 @@ def pipeline(action, u, body, start, retrieve: model.Retriever = hybrid):
                 ):
                     raise p.Denied("Bạn không có quyền xem điểm Ngữ văn.")
                 constraints.update(cross.preflight(prompt, u))
+                followup = conversation.resolve(
+                    prompt, u, token, constraints, requested, result
+                )
+                if followup:
+                    student, query = followup
+                    if query.get("class_name"):
+                        requested[:] = [query["class_name"]]
+                    tool = "query_" + query["dataset"]
+                    p.permit(tool in registry)
+                    route.update(
+                        retrieved=[tool],
+                        method="Hỏi tiếp về học sinh" if student else "Hỏi tiếp về thống kê",
+                        contextual=True,
+                    )
+                    return {"retrieved": [tool]}
                 if (
                     len(u["classes"]) > 1
                     and not requested
@@ -181,6 +204,9 @@ def pipeline(action, u, body, start, retrieve: model.Retriever = hybrid):
             def generate():
                 nonlocal key, paid
                 result["usage"] = {}
+                if followup:
+                    route.update(source="rule", selected=selected[0])
+                    return {"tool": selected[0], "arguments": followup[1]}
                 if v2 and provider != "mock":
                     key = optimized.cache_key(prompt, u, provider, selected)
                     cached = optimized.lookup(key)
@@ -284,19 +310,30 @@ def pipeline(action, u, body, start, retrieve: model.Retriever = hybrid):
         grant = step(7, lambda: p.authorize(q, u))
         plan = step(8, lambda: p.make_plan(q, grant))
         if action != "validate":
+            remember = action == "natural" and p.NAME in q.fields
+            student = followup[0] if followup else None
 
             def compile_query():
                 nonlocal stmt, compiled
-                stmt = compiler.build(plan, studio.resolver(q.dataset, u))
+                stmt = compiler.build(
+                    plan, studio.resolver(q.dataset, u), remember=remember, student=student
+                )
                 compiled = compiler.render(stmt)
                 return str(compiled)
 
             stmt = compiled = None
             step(9, compile_query)
-            step(10, lambda: compiled.params)
+            step(
+                10,
+                lambda: {**compiled.params, "context_student": "[ngữ cảnh]"}
+                if student is not None else compiled.params,
+            )
             if action != "compile":
                 rows = step(11, lambda: executor.execute(stmt))
                 if action == "natural":
+                    context = conversation.capture(u, q, rows)
+                    if context:
+                        result["context"] = context
                     route["executed"] = "query_" + q.dataset
                     if key and route["source"] == "model":
                         optimized.remember(key, call)

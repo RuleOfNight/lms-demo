@@ -129,6 +129,8 @@ def answer(plan: p.Plan, rows: list[dict], extra: dict) -> str:
         return f"{context} có {quantity} học sinh."
 
     if not rows:
+        if q.operation == "list" and q.scope == "selected_class" and not q.filters:
+            return f"{context} không có dữ liệu phù hợp với yêu cầu này."
         return (
             f"{context} không có học sinh nào{where or ' phù hợp với điều kiện này'}."
         )
@@ -163,6 +165,25 @@ def answer(plan: p.Plan, rows: list[dict], extra: dict) -> str:
             if field == p.OVERALL:
                 score += ", tính trên các môn đã có điểm"
             return f"{when}, {first[p.NAME]} có {ranking} với {score}."
+
+        if len(rows) == 1 and p.NAME in first and len(first) == 2 and not where:
+            field = next(k for k in first if k != p.NAME)
+            name = first[p.NAME]
+            value = first[field]
+            if value is None:
+                return f"{when}, {name} chưa có {label(field, q.subject)}."
+            if field == p.GRADE:
+                return f"{when}, {name} được {amount(field, value)} điểm môn {subjects[q.subject]}."
+            if field == p.OVERALL:
+                return f"{when}, điểm trung bình chung của {name} là {amount(field, value)}."
+            if field == p.BEH:
+                return f"{when}, {name} có {amount(field, value)} điểm văn minh."
+            if field == p.ABS:
+                return f"{when}, {name} đã nghỉ học {value} buổi."
+            if field == p.LATE:
+                return f"{when}, {name} đã đi học muộn {value} lần."
+            if field == p.FB:
+                return f"{when}, {name} có {value} nhận xét của giáo viên."
 
         def student(row):
             if ranked and set(row) == {p.NAME, field}:
