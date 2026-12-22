@@ -56,7 +56,11 @@ Kiểm tra `/api/health` trả `"ready": true`, chọn mô phỏng và chạy c�
 
 ## Dùng thử
 
-Dashboard chọn nhà cung cấp theo .env. Chế độ ngoại tuyến dùng câu mẫu. Chọn câu khác và bấm **Chạy truy vấn**. Chuyển sang **JSON thủ công** để sửa kết quả chuyển đổi, kiểm tra, biên dịch rồi xem SQL và tham số trước khi chạy. Mở từng bước bên phải để xem dữ liệu và thời gian. Thử đổi sang giáo viên Toán và chỉ rõ lớp 10A2.
+Trong **Trò chuyện**, nhập câu hỏi hoặc chọn câu mẫu rồi nhấn **Gửi** hay Enter. Shift + Enter để xuống dòng. Chế độ ngoại tuyến chỉ nhận câu mẫu. Dùng **Xem bảng dữ liệu** để đối chiếu kết quả mới nhất. Chuyển sang **JSON thủ công** để sửa truy vấn, kiểm tra, biên dịch và xem SQL.
+
+API trả thêm `answer` cùng `rows` sau khi thực thi. [Bước tạo câu trả lời](backend/query/answer.py) diễn đạt kết quả bằng tiếng Việt theo mẫu, không gọi thêm mô hình. Chat và bảng hiển thị điểm với hai chữ số sau dấu phẩy. Dữ liệu trong `rows`, điều kiện lọc và thứ tự xếp hạng vẫn dùng giá trị gốc.
+
+Mỗi câu hỏi được xử lý độc lập. Giao diện giữ tối đa 30 lượt trong bộ nhớ và xóa khi tải lại, đổi người dùng, đổi nhà cung cấp, chuyển sang Dataset hoặc mở cuộc trò chuyện mới.
 
 ## Kết nối mô hình
 

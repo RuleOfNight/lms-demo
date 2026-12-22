@@ -90,6 +90,7 @@ def test_lifecycle(sandbox):
     transition(draft, status=409)
     live = transition(replacement)
     assert query(q)["rows"] == [{"value": 24000000}]
+    assert "tổng học phí còn nợ của lớp 10A1 là 24.000.000 đồng" in query(q)["answer"]
     for k in ["balance_vnd", "registration_id", source]:
         assert k not in json.dumps(main.tools("home1"))
     for u in ["other", "math", "home2"]:

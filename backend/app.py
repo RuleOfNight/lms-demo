@@ -19,6 +19,7 @@ from backend.llm.pricing import estimate
 from backend.llm.routing import hybrid
 from backend.paths import DIST
 from backend.query import compiler, executor
+from backend.query.answer import answer
 from backend.storage.bootstrap import ensure_demo
 
 
@@ -300,7 +301,15 @@ def pipeline(action, u, body, start, retrieve: model.Retriever = hybrid):
                     if key and route["source"] == "model":
                         optimized.remember(key, call)
                 result["rows"] = rows
-                step(12, lambda: dict(operation=q.operation, rows=rows))
+                extra = u.get("published", {}).get(q.dataset, {}).get("fields", {})
+                result["answer"] = step(
+                    12,
+                    lambda: {
+                        "operation": q.operation,
+                        "rows": rows,
+                        "answer": answer(plan, rows, extra),
+                    },
+                )["answer"]
     except Exception as err:
         code = 403 if isinstance(err, p.Denied) else 422
         if isinstance(err, ValidationError):

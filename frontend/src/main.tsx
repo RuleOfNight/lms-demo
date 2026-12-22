@@ -1,10 +1,12 @@
 import Studio from "./Studio";
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
   Layers,
   Database,
   Play,
+  Send,
+  MessageSquarePlus,
   Braces,
   MessageSquareText,
   ShieldCheck,
@@ -149,6 +151,7 @@ function Routing({ route, mock }: { route: Route; mock: boolean }) {
   );
 }
 type Result = {
+  answer?: string;
   routing?: Route;
   error?: string;
   detail?: string;
@@ -200,6 +203,71 @@ const strategies = {
 };
 type Strategy = keyof typeof strategies;
 const modes = Object.keys(strategies) as Strategy[];
+type Turn = { question: string; reply: string; failed?: boolean };
+
+function Conversation({
+  turns,
+  pending,
+  mock,
+  showRows,
+}: {
+  turns: Turn[];
+  pending: string;
+  mock: boolean;
+  showRows?: () => void;
+}) {
+  const log = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (log.current) log.current.scrollTop = log.current.scrollHeight;
+  }, [turns, pending]);
+  return (
+    <div
+      className="conversation"
+      ref={log}
+      role="log"
+      aria-label="Hội thoại với LMS AI"
+    >
+      {!turns.length && !pending && (
+        <div className="reply">
+          <strong>
+            <Layers /> LMS AI
+          </strong>
+          {mock
+            ? "Bạn chọn một câu hỏi mẫu rồi nhấn Gửi nhé."
+            : "Bạn muốn biết gì về lớp mình? Mình có thể tra cứu điểm số, chuyên cần và nhận xét trong phạm vi bạn được xem."}
+        </div>
+      )}
+      {turns.map(({ question, reply, failed }, index) => (
+        <React.Fragment key={index}>
+          <div className="question">{question}</div>
+          <div className={failed ? "reply failed" : "reply"}>
+            <strong>
+              <Layers /> LMS AI
+            </strong>
+            {reply}
+            {showRows && index === turns.length - 1 && !failed && (
+              <button onClick={showRows}>
+                <Table2 /> Xem bảng dữ liệu
+              </button>
+            )}
+          </div>
+        </React.Fragment>
+      ))}
+      {pending && (
+        <>
+          <div className="question">{pending}</div>
+          <div className="reply">
+            <strong>
+              <Layers /> LMS AI
+            </strong>
+            Đang tra cứu…
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
 function App() {
   const [studio, open] = useState(location.hash === "#studio");
   const [trial, test] = useState(
@@ -210,6 +278,11 @@ function App() {
   >({});
   const [strategy, changeStrategy] = useState<Strategy>("optimized");
   const [history, save] = useState<Partial<Record<Strategy, Result>>>({});
+  const [turns, setTurns] = useState<Turn[]>([]);
+  const [pending, setPending] = useState("");
+  const lastQuestion = turns.at(-1)?.question;
+  const input = useRef<HTMLTextAreaElement>(null);
+  const results = useRef<HTMLElement>(null);
 
   const [users, setUsers] = useState<User[]>([]),
     [id, choose] = useState("home1"),
@@ -222,13 +295,19 @@ function App() {
     [busy, wait] = useState(false),
     [error, warn] = useState(""),
     [tab, view] = useState(0);
-  useEffect(() => save({}), [prompt, provider, id]);
   const u = users.find((x) => x.id === id);
   const clear = () => {
     set(undefined);
     warn("");
     view(0);
   };
+  function resetChat() {
+    clear();
+    setTurns([]);
+    setPrompt("");
+    edit("");
+    save({});
+  }
   function pick([s, q]: Sample) {
     clear();
     setPrompt(s);
@@ -262,19 +341,34 @@ function App() {
         setSamples(list);
         const sample =
           list.find((x) => x[1].dataset === trial) || list[1] || list[0];
-        pick(sample);
+        if (provider === "mock" || trial || manual) pick(sample);
+        else edit(pretty(sample[1]));
         if (trial) test("");
-        if (provider === "mock" && (trial || (id === "home1" && !prompt)))
-          run("natural", sample[0]);
+        if (provider === "mock" && trial) run("natural", sample[0]);
       })
-      .catch(() => warn("Không tải được câu mẫu."));
+      .catch(() => {
+        if (live) warn("Không tải được câu mẫu.");
+      });
     return () => {
       live = false;
     };
   }, [id, users, studio]);
   async function run(action: string, s = prompt, model = provider) {
+    const chat = action === "natural";
+    if (busy || (chat && !s.trim())) return;
     clear();
     wait(true);
+    if (chat) {
+      if (s !== lastQuestion) save({});
+      setPending(s);
+      setPrompt("");
+    }
+    function respond(reply: string, failed = false) {
+      setTurns((previous) => [
+        ...previous.slice(-29),
+        { question: s, reply, failed },
+      ]);
+    }
     try {
       const r = await fetch("/api/query/" + action + "?user=" + id, {
         method: "POST",
@@ -288,14 +382,34 @@ function App() {
       set(data);
       if (action === "natural" && data.stages)
         save((previous) => ({ ...previous, [strategy]: data }));
-      if (!r.ok) warn(data.error || data.detail || "Yêu cầu không hợp lệ.");
-      else if (action === "compile") view(2);
+      if (!r.ok) {
+        const message = data.error || data.detail || "Yêu cầu không hợp lệ.";
+        warn(message);
+        if (chat) respond(message, true);
+      } else if (action === "compile") view(2);
       else if (action === "validate") view(1);
-      else if (action === "natural") edit(pretty(data.stages?.[4].output));
+      else if (chat) {
+        edit(pretty(data.stages?.[4].output));
+        respond(
+          data.answer ||
+            "Mình chưa nhận được câu trả lời. Bạn có thể xem dữ liệu trong bảng bên dưới.",
+        );
+      }
     } catch {
       warn("Không kết nối được máy chủ.");
+      if (chat)
+        respond(
+          "Mình chưa kết nối được với máy chủ. Bạn thử gửi lại nhé.",
+          true,
+        );
     } finally {
       wait(false);
+      if (chat) {
+        setPending("");
+        requestAnimationFrame(() =>
+          input.current?.focus({ preventScroll: true }),
+        );
+      }
     }
   }
   const trace = res?.stages,
@@ -303,11 +417,19 @@ function App() {
     q = trace?.[4].output,
     ok = res && !error;
   const columns = Object.keys(rows?.[0] || {});
-  const format = (x: Row[string]) =>
+  const format = (x: Row[string], field?: string) =>
     x === null
       ? "—"
       : typeof x === "number"
-        ? x.toLocaleString("vi-VN", { maximumFractionDigits: 3 })
+        ? x.toLocaleString(
+            "vi-VN",
+            field &&
+              ["subject_average", "overall_average", "behavior_score"].includes(
+                field,
+              )
+              ? { minimumFractionDigits: 2, maximumFractionDigits: 2 }
+              : { maximumFractionDigits: 3 },
+          )
         : labels[x] || x;
   return (
     <>
@@ -323,8 +445,7 @@ function App() {
           className="active"
           disabled={busy}
           onClick={() => {
-            clear();
-            save({});
+            resetChat();
             open(!studio);
             if (studio)
               fetch("/api/demo/users")
@@ -366,7 +487,7 @@ function App() {
                 disabled={busy}
                 value={id}
                 onChange={(e) => {
-                  clear();
+                  resetChat();
                   choose(e.target.value);
                 }}
               >
@@ -398,7 +519,7 @@ function App() {
                 value={provider}
                 disabled={manual || busy}
                 onChange={(e) => {
-                  clear();
+                  resetChat();
                   setProvider(e.target.value);
                 }}
               >
@@ -430,20 +551,39 @@ function App() {
           <article>
             <section className="editor">
               <nav>
-                {["Ngôn ngữ tự nhiên", "JSON thủ công"].map((x, i) => (
+                {["Trò chuyện", "JSON thủ công"].map((x, i) => (
                   <button
                     disabled={busy}
                     key={x}
                     className={manual === !!i ? "on" : ""}
                     onClick={() => {
+                      if (manual === !!i) return;
                       mode(!!i);
                       clear();
+                      if (!i && history[strategy]) {
+                        set(history[strategy]);
+                        warn(history[strategy]?.error || "");
+                      }
                     }}
                   >
                     {i ? <Braces /> : <MessageSquareText />}
                     {x}
                   </button>
                 ))}
+                {!manual && (
+                  <button
+                    className="newChat"
+                    title="Cuộc trò chuyện mới"
+                    aria-label="Cuộc trò chuyện mới"
+                    disabled={busy}
+                    onClick={() => {
+                      resetChat();
+                      input.current?.focus();
+                    }}
+                  >
+                    <MessageSquarePlus />
+                  </button>
+                )}
               </nav>
               {!manual && (
                 <div className="strategy">
@@ -456,6 +596,7 @@ function App() {
                         onClick={() => {
                           clear();
                           changeStrategy(k);
+                          if (!prompt && lastQuestion) setPrompt(lastQuestion);
                           const prev = history[k];
                           if (prev) {
                             set(prev);
@@ -475,20 +616,48 @@ function App() {
                   </small>
                 </div>
               )}
+              {!manual && (
+                <Conversation
+                  turns={turns}
+                  pending={pending}
+                  mock={provider === "mock"}
+                  showRows={
+                    rows?.length && res?.answer === turns.at(-1)?.reply
+                      ? () => {
+                          view(0);
+                          results.current?.scrollIntoView({ block: "start" });
+                        }
+                      : undefined
+                  }
+                />
+              )}
               <textarea
-                aria-label="Truy vấn"
+                ref={input}
+                aria-label={manual ? "Truy vấn" : "Câu hỏi"}
                 spellCheck={false}
                 disabled={busy}
-                className={manual ? "manual" : ""}
+                className={manual ? "manual" : "composer"}
                 value={manual ? source : prompt}
-                placeholder="Nhập câu hỏi của bạn…"
+                placeholder={
+                  manual
+                    ? "Nhập JSON…"
+                    : provider === "mock"
+                      ? "Chọn câu hỏi mẫu…"
+                      : "Nhập câu hỏi của bạn…"
+                }
                 onChange={(e) => {
-                  clear();
+                  if (manual) clear();
                   manual ? edit(e.target.value) : setPrompt(e.target.value);
                 }}
                 onKeyDown={(e) => {
-                  if (e.ctrlKey && e.key === "Enter")
+                  if (
+                    e.key === "Enter" &&
+                    !e.nativeEvent.isComposing &&
+                    (manual ? e.ctrlKey : !e.shiftKey)
+                  ) {
+                    e.preventDefault();
                     run(manual ? "execute" : "natural");
+                  }
                 }}
               />
               <footer>
@@ -522,20 +691,33 @@ function App() {
                     </button>
                   </>
                 ) : (
-                  <small>
-                    {provider === "mock"
-                      ? "Mô phỏng · Không gọi LLM"
-                      : "Hỏi tự do · Ctrl + Enter"}
-                  </small>
+                  <>
+                    <small>
+                      {provider === "mock"
+                        ? "Mô phỏng · Chỉ câu mẫu"
+                        : "Enter để gửi · Shift + Enter để xuống dòng"}
+                    </small>
+                    {!prompt && lastQuestion && (
+                      <button
+                        disabled={busy}
+                        onClick={() => {
+                          setPrompt(lastQuestion);
+                          input.current?.focus();
+                        }}
+                      >
+                        <RotateCcw /> Dùng lại câu hỏi
+                      </button>
+                    )}
+                  </>
                 )}
                 <span className="spacer" />
                 <button
-                  disabled={busy}
+                  disabled={busy || (!manual && !prompt.trim())}
                   className="primary"
                   onClick={() => run(manual ? "execute" : "natural")}
                 >
-                  <Play fill="currentColor" />
-                  {busy ? "Đang chạy…" : "Chạy truy vấn"}
+                  {manual ? <Play fill="currentColor" /> : <Send />}
+                  {busy ? "Đang chạy…" : manual ? "Chạy truy vấn" : "Gửi"}
                 </button>
               </footer>
             </section>
@@ -599,7 +781,7 @@ function App() {
             {res?.routing && (
               <Routing route={res.routing} mock={provider === "mock"} />
             )}
-            <section className="results">
+            <section className="results" ref={results}>
               <h3>
                 <Table2 />
                 Kết quả truy vấn
@@ -654,7 +836,7 @@ function App() {
                 <div className="total">
                   {labels[q.operation]}{" "}
                   {catalog[q.dataset]?.[q.metric]?.description}
-                  <strong>{format(rows[0].value)}</strong>
+                  <strong>{format(rows[0].value, q.metric)}</strong>
                 </div>
               ) : (
                 <div className="scroll">
@@ -683,7 +865,9 @@ function App() {
                         <tr key={i}>
                           <td>{i + 1}</td>
                           {columns.map((k) => (
-                            <td key={k}>{format(row[k])}</td>
+                            <td key={k}>
+                              {format(row[k], k === "value" ? q.metric : k)}
+                            </td>
                           ))}
                         </tr>
                       ))}

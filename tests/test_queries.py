@@ -129,7 +129,26 @@ def test_examples(i, reference):
     prompt, q = examples[i]
     result = post(q)["rows"]
     assert result == expected(reference)[i]
-    assert result == post(dict(prompt=prompt, provider="mock"), "natural")["rows"]
+    response = post(dict(prompt=prompt, provider="mock"), "natural")
+    assert result == response["rows"]
+    assert response["answer"] == response["stages"][11]["output"]["answer"]
+    assert "10A1" in response["answer"] and response["answer"].endswith(".")
+
+
+def test_chat_answers():
+    lowest = post(examples[18][1])
+    assert lowest["rows"][0][NAME] in lowest["answer"]
+    assert "điểm trung bình chung thấp nhất" in lowest["answer"]
+    assert "2,86 điểm" in lowest["answer"]
+    assert "50,00 điểm" in post(examples[8][1])["answer"]
+    assert "14 học sinh lớp 10A1 có điểm Toán dưới 5" in post(examples[0][1])["answer"]
+    assert "Tiếng Anh là 6,07" in post(examples[12][1])["answer"]
+    assert "không có học sinh nào" in post(examples[6][1])["answer"]
+    assert "ít nhất 2 học sinh" in post(spec(grade(), fields=[CLASS], limit=2))["answer"]
+    missing = spec(grade(op="is_null", v=None), operation="avg", metric=GRADE, subject="math")
+    assert "chưa có dữ liệu" in post(missing)["answer"]
+    assert "answer" not in post(examples[0][1], "compile")
+    assert "answer" not in post(examples[0][1], user="math", status=403)
 
 
 @pytest.mark.parametrize(
