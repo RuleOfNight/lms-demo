@@ -1,0 +1,292 @@
+.scene,
+.scene > * {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.scene {
+  --lookX: 0;
+  --lookY: 0;
+  z-index: -1;
+  overflow: clip;
+  pointer-events: none;
+}
+/* Shown when the browser cannot draw the moving sky. */
+.scene.flat canvas {
+  display: none;
+}
+[data-scene="day"] .scene {
+  background: linear-gradient(#8fbfe5, #cde5f4 52%, #ffe0b8 88%);
+}
+[data-scene="night"] .scene {
+  background: linear-gradient(#030711, #091427 45%, #2b4a6d);
+}
+[data-scene="aurora"] .scene {
+  background:
+    radial-gradient(ellipse 60% 40% at 65% 40%, #6c41ff4d, transparent),
+    linear-gradient(#060713, #13163a);
+}
+[data-scene="dawn"] .scene {
+  background:
+    radial-gradient(ellipse 50% 40% at 70% 40%, #c3c5ff, transparent),
+    linear-gradient(#e6efff, #fff4f7);
+}
+.sceneVeil {
+  background: var(--bg);
+  opacity: 0;
+  transition: opacity 0.9s ease;
+}
+.scene.calm .sceneVeil {
+  opacity: 0.92;
+}
+
+/* Schoolyard. Nearer layers move further with the pointer. */
+.scene > .land {
+  top: auto;
+  height: clamp(210px, 36.5vh, 440px);
+  transition: opacity 0.9s;
+}
+:is([data-scene="aurora"], [data-scene="dawn"]) .land {
+  opacity: 0;
+}
+.land > g {
+  --depth: 0;
+  transform: translate(
+    calc(var(--lookX) * var(--depth) * -1px),
+    calc(var(--lookY) * var(--depth) * 0.35px)
+  );
+}
+.land :is(path, rect, circle, ellipse) {
+  transition: fill 0.9s;
+}
+.farLand {
+  --depth: 5;
+  fill: #a9c4d3;
+}
+.school,
+.flag {
+  --depth: 10;
+}
+.middleLand {
+  --depth: 14;
+  fill: #5f9290;
+}
+.nearLand {
+  --depth: 26;
+  fill: #1c4c51;
+}
+.wall {
+  fill: #f3cf83;
+}
+.hall {
+  fill: #f8dc9c;
+}
+.roof {
+  fill: #b9553c;
+}
+.window {
+  fill: #6d8794;
+}
+.door {
+  fill: #7c5a3c;
+}
+.rail {
+  stroke: #fff3d3;
+  stroke-width: 3;
+}
+.clock {
+  fill: #fffaf0;
+}
+.hands {
+  stroke: #3a3a3a;
+  stroke-width: 1.6;
+  fill: none;
+}
+.pole {
+  stroke: #dfe6ea;
+  stroke-width: 3;
+}
+.cloth {
+  fill: #d7281f;
+}
+.star {
+  fill: #ffdf3a;
+}
+.blossom {
+  fill: #e4502f;
+}
+[data-scene="night"] {
+  .farLand {
+    fill: #1a3049;
+  }
+  .wall {
+    fill: #182b42;
+  }
+  .hall {
+    fill: #1d334d;
+  }
+  .roof {
+    fill: #101f32;
+  }
+  .school .rail {
+    stroke: #29415d;
+  }
+  .window {
+    fill: #0c1828;
+  }
+  .window.lit {
+    fill: #ffcf70;
+    filter: drop-shadow(0 0 7px #ffb63f);
+  }
+  .door {
+    fill: #ffcf70;
+  }
+  .clock {
+    fill: #ffe9b8;
+  }
+  .pole {
+    stroke: #4c6480;
+  }
+  .cloth {
+    fill: #7d2530;
+  }
+  .star {
+    fill: #c9a640;
+  }
+  .middleLand {
+    fill: #0c1b2b;
+  }
+  .nearLand {
+    fill: #040a13;
+  }
+  .blossom {
+    fill: #2a1620;
+  }
+}
+
+/* Halo from the first aurora design. */
+.halo {
+  width: 176px;
+  height: 176px;
+  display: block;
+  margin: -30px auto -22px;
+}
+[data-scene="aurora"] .halo {
+  filter: drop-shadow(0 0 26px #6148ff99);
+}
+[data-scene="dawn"] .halo {
+  filter: saturate(1.25) brightness(0.86);
+}
+
+/* Four small previews, one per scene. */
+.scenePicker {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  flex: none;
+}
+.scenePicker .thumb {
+  position: relative;
+  height: 38px;
+  padding: 0;
+  overflow: hidden;
+  border-radius: 7px;
+  border: 0;
+  box-shadow: inset 0 0 0 1px #ffffff40;
+}
+.scenePicker .thumb span {
+  position: absolute;
+  opacity: 0;
+}
+.scenePicker .thumb[aria-pressed="true"] {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+.scenePicker .day,
+.scenePicker .day:hover:enabled {
+  background:
+    radial-gradient(
+      circle at 72% 46%,
+      #fffbe8 0 5px,
+      #ffd98c80 6px,
+      transparent 16px
+    ),
+    linear-gradient(transparent 74%, #1c4c51 75%),
+    linear-gradient(#83b9e2, #ffdcae 76%);
+}
+.scenePicker .night,
+.scenePicker .night:hover:enabled {
+  background:
+    radial-gradient(
+      circle at 72% 34%,
+      #fdf5df 0 5px,
+      #7fa7d64d 6px,
+      transparent 15px
+    ),
+    linear-gradient(transparent 74%, #02060d 75%),
+    linear-gradient(#060d1b, #2b4a6d 76%);
+}
+.scenePicker .aurora,
+.scenePicker .aurora:hover:enabled {
+  background:
+    linear-gradient(
+      100deg,
+      transparent 12%,
+      #4fe6cc99 34%,
+      #6f7bff99 54%,
+      #d673f299 72%,
+      transparent 92%
+    ),
+    #0a0c20;
+}
+.scenePicker .dawn,
+.scenePicker .dawn:hover:enabled {
+  background: linear-gradient(
+    100deg,
+    #f3f7ff 8%,
+    #a9e2e8 34%,
+    #b6baf9 56%,
+    #efbce5 78%,
+    #fff6fa
+  );
+  box-shadow: inset 0 0 0 1px #6a6ab84d;
+}
+.settingsDialog .scenePicker {
+  grid-template-columns: 1fr 1fr;
+  margin-bottom: 12px;
+  color: var(--accent);
+}
+.examplesDialog.settingsDialog .thumb {
+  height: 76px;
+  padding: 0;
+}
+.settingsDialog .thumb span {
+  opacity: 1;
+  left: 8px;
+  bottom: 8px;
+  padding: 2px 7px;
+  border-radius: 5px;
+  font-size: 12px;
+  line-height: 1.5;
+  background: var(--surface);
+  color: var(--ink);
+}
+.settingsDialog .settingName {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--soft);
+}
+.dashboard .scenePicker {
+  width: 200px;
+  color: var(--blue);
+}
+.dashboard .scenePicker .thumb {
+  height: 28px;
+}
+@media (max-width: 760px) {
+  .dashboard .scenePicker {
+    width: 112px;
+    gap: 5px;
+  }
+}

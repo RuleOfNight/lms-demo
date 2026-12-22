@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
-  MessageCircle,
   SquarePen,
   Search,
   PanelLeftClose,
@@ -8,7 +7,6 @@ import {
   Pencil,
   Trash2,
   X,
-  History,
   ChevronsUpDown,
 } from "lucide-react";
 import type { Thread } from "./threads";
@@ -25,11 +23,19 @@ function groupTitle(time: number) {
   return "Trước đó";
 }
 
+function when(time: number) {
+  const date = new Date(time);
+  return groupTitle(time) === "Hôm nay" || groupTitle(time) === "Hôm qua"
+    ? date.toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })
+    : date.toLocaleDateString("vi-VN", { day: "numeric", month: "numeric" });
+}
+
 export function Sidebar<T>({
   role,
   school,
   roleSelect,
-  themeButton,
+  scenePicker,
+  settingsButton,
   threads,
   active,
   busy,
@@ -42,7 +48,8 @@ export function Sidebar<T>({
   role?: string;
   school?: string;
   roleSelect: ReactNode;
-  themeButton: ReactNode;
+  scenePicker: ReactNode;
+  settingsButton: ReactNode;
   threads: Thread<T>[];
   active?: string;
   busy: boolean;
@@ -96,8 +103,7 @@ export function Sidebar<T>({
         aria-label="Lịch sử trò chuyện"
       >
         <div className="railHead">
-          <History />
-          Lịch sử chat
+          <span className="wordmark">LMS AI</span>
           <button
             onClick={close}
             aria-label="Thu gọn thanh bên"
@@ -132,7 +138,7 @@ export function Sidebar<T>({
             <div className="emptyThreads">
               {query
                 ? "Không tìm thấy cuộc trò chuyện."
-                : "Cuộc trò chuyện sẽ xuất hiện ở đây sau khi bạn gửi câu hỏi đầu tiên."}
+                : "Các câu bạn hỏi sẽ được lưu ở đây."}
             </div>
           )}
           {visible.map((thread, i) => {
@@ -154,8 +160,10 @@ export function Sidebar<T>({
                     title={thread.title}
                     onClick={() => select(thread)}
                   >
-                    <MessageCircle />
                     <span>{thread.title}</span>
+                    <time dateTime={new Date(thread.updated).toISOString()}>
+                      {when(thread.updated)}
+                    </time>
                   </button>
                   <button
                     className="threadMore"
@@ -178,6 +186,7 @@ export function Sidebar<T>({
             {warning}
           </div>
         )}
+        {scenePicker}
         <div className="railFoot">
           <label className="railProfile" title="Đổi vai trò">
             <span className="profileAvatar" aria-hidden="true">
@@ -194,7 +203,7 @@ export function Sidebar<T>({
             <ChevronsUpDown />
             {roleSelect}
           </label>
-          {themeButton}
+          {settingsButton}
         </div>
       </div>
       <dialog

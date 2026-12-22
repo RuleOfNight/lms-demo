@@ -56,11 +56,11 @@ Kiểm tra `/api/health` trả `"ready": true`, chọn mô phỏng và chạy c�
 
 ## Dùng thử
 
-Màn hình chính mở thẳng vào chat. Nhập câu hỏi hoặc chọn **Câu mẫu**, sau đó nhấn mũi tên gửi hay Enter. Shift + Enter để xuống dòng. Chế độ ngoại tuyến hỗ trợ câu mẫu và hỏi tiếp.
+Màn hình chính mở thẳng vào chat, kèm vài con số của lớp. Bấm vào một dòng để xem danh sách. Nhập câu hỏi hoặc chọn **Câu mẫu**, sau đó nhấn mũi tên gửi hay Enter. Shift + Enter để xuống dòng. Chế độ ngoại tuyến hỗ trợ câu mẫu và hỏi tiếp.
 
 Khi chờ, giao diện hiển thị bước xử lý do máy chủ gửi. **Dừng chờ** ngắt kết nối ở trình duyệt và khôi phục câu hỏi. Yêu cầu đã gửi đến nhà cung cấp vẫn có thể hoàn tất và tính phí. Khi chữ đang hiện dần, nhấn **Hiện toàn bộ** để đọc ngay. Nếu thiết bị bật giảm chuyển động, câu trả lời hiện ngay từ đầu.
 
-Chat tự hiển thị thời gian xử lý, dữ liệu đã tra và phép tính hoặc cách sắp xếp. Bảng kết quả nằm ngay dưới câu trả lời, mỗi trang tối đa 5 dòng. Số thứ tự học sinh được giữ liên tục qua các trang để hỏi tiếp. Bấm tiêu đề bảng để thu gọn. Chọn **Admin** ở cuối thanh bên để mở **Bảng điều khiển**, xem 12 bước kỹ thuật, SQL, chi phí, thử JSON hoặc quản lý Dataset V5. **Quản trị trường** là vai trò tra cứu riêng. Bấm **Mở chat** để quay lại hội thoại.
+Các bước xử lý thu gọn thành một dòng ghi bước mới nhất. Bấm vào dòng đó để xem toàn bộ. Bảng kết quả nằm ngay dưới câu trả lời, mỗi trang tối đa 10 dòng, điểm dưới 5 được tô đỏ. Số thứ tự học sinh được giữ liên tục qua các trang để hỏi tiếp. Bấm tiêu đề bảng để thu gọn. Chọn **Admin** ở cuối thanh bên để mở **Bảng điều khiển**, xem 12 bước kỹ thuật, SQL, chi phí, thử JSON hoặc quản lý Dataset V5. **Quản trị trường** là vai trò tra cứu riêng. Bấm **Mở chat** để quay lại hội thoại.
 
 API trả thêm `answer` cùng `rows` sau khi thực thi. [Bước tạo câu trả lời](backend/query/answer.py) diễn đạt kết quả bằng tiếng Việt theo mẫu, không gọi thêm mô hình. Chat và bảng hiển thị điểm với hai chữ số sau dấu phẩy. Dữ liệu trong `rows`, điều kiện lọc và thứ tự xếp hạng vẫn dùng giá trị gốc.
 
@@ -76,7 +76,7 @@ Sau một danh sách, có thể hỏi “Điểm Toán của bạn thứ 2?”. 
 
 Chọn **Cuộc trò chuyện mới** trên thanh bên trái để bắt đầu. Lịch sử lưu trong IndexedDB của trình duyệt, tách theo vai trò, trường và phạm vi truy cập. Tìm theo tiêu đề hoặc nội dung, chọn đoạn chat cũ để hỏi tiếp, dùng nút **…** để đổi tên hoặc xóa. **Bỏ ngữ cảnh** giữ nguyên tin nhắn và bảng. Ngữ cảnh hỏi tiếp lưu riêng trong `data/conversation.db`. Không đồng bộ lịch sử giữa các thiết bị.
 
-Trên điện thoại, mở thanh bên từ góc trên bên trái. Chọn hồ sơ ở cuối thanh để đổi vai trò. Nút mặt trời hoặc mặt trăng đổi giao diện sáng/tối cho cả chat và bảng điều khiển. Trình duyệt ghi nhớ lựa chọn này.
+Trên điện thoại, mở thanh bên từ góc trên bên trái. Chọn hồ sơ ở cuối thanh để đổi vai trò. Có bốn giao diện là **Ban ngày** (mặc định), **Ban đêm**, **Cực quang tối** và **Cực quang sáng**. Đổi bằng bốn ô nhỏ cuối thanh bên hoặc trong **Cài đặt** (nút bánh răng), nơi cũng đổi nguồn trả lời. Cảnh nền dừng lại khi đang đọc hội thoại, khi máy yếu hoặc khi bật giảm chuyển động. Trình duyệt ghi nhớ lựa chọn này.
 
 ## Kết nối mô hình
 

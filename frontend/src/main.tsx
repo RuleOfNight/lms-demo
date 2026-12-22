@@ -10,12 +10,9 @@ import {
   Square,
   FastForward,
   LayoutDashboard,
-  Sparkles,
   ChevronDown,
   BookOpenText,
-  GraduationCap,
-  ChartNoAxesCombined,
-  CalendarCheck2,
+  Settings,
   X,
   MessageSquarePlus,
   Braces,
@@ -34,8 +31,6 @@ import {
   RotateCcw,
   ArrowDownUp,
   UserRound,
-  Sun,
-  Moon,
   Lightbulb,
 } from "lucide-react";
 import hljs from "highlight.js/lib/core";
@@ -47,6 +42,20 @@ import { Conversation, readChat } from "./Chat";
 import type { TableData } from "./ChatTable";
 import "./cinema.css";
 import { Sidebar } from "./Sidebar";
+import {
+  Halo,
+  Scene,
+  ScenePicker,
+  savedScene,
+  scenes,
+  type SceneId,
+} from "./Scene";
+import type { LogEntry } from "./Thoughts";
+import "@fontsource/be-vietnam-pro/400.css";
+import "@fontsource/be-vietnam-pro/500.css";
+import "@fontsource/be-vietnam-pro/600.css";
+import "@fontsource/be-vietnam-pro/700.css";
+import "@fontsource-variable/big-shoulders";
 import "./theme.css";
 import {
   loadThreads,
@@ -111,6 +120,10 @@ type User = {
   permissions: string[];
 };
 type Sample = [string, Record<string, unknown>];
+type Overview = {
+  room: string;
+  items: { count: number; label: string; question: string }[];
+};
 type Row = Record<string, string | number | null>;
 type Route = {
   contextual?: boolean;
@@ -236,37 +249,75 @@ function Code({ data, sql = false }: { data: unknown; sql?: boolean }) {
     </div>
   );
 }
+function Welcome({
+  scene,
+  school,
+  overview,
+  busy,
+  ask,
+}: {
+  scene: SceneId;
+  school?: string;
+  overview?: Overview;
+  busy: boolean;
+  ask: (question: string) => void;
+}) {
+  return (
+    <div className="intro">
+      {(scene === "aurora" || scene === "dawn") && <Halo />}
+      <h1>{overview ? `Lớp ${overview.room}` : "Lớp học"}</h1>
+      <p>{school ? school + ", học kỳ này. " : ""}Dữ liệu mô phỏng.</p>
+      {!!overview?.items.length && (
+        <ul className="overview">
+          {overview.items.map((item) => (
+            <li key={item.question}>
+              <button
+                disabled={busy || !item.count}
+                title={item.question}
+                onClick={() => ask(item.question)}
+              >
+                <strong>{item.count}</strong>
+                <span>{item.label}</span>
+                <ChevronRight />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
 type ChatThread = Thread<Result>;
 const narrow = matchMedia("(max-width: 900px)");
 function App() {
-  const [light, setLight] = useState(() => {
-    try {
-      return localStorage.getItem("lms.theme") === "light";
-    } catch {
-      return false;
-    }
-  });
-  const themeLabel = light
-    ? "Chuyển sang giao diện tối"
-    : "Chuyển sang giao diện sáng";
-  const themeButton = (
+  const [scene, setScene] = useState(savedScene);
+  const light = scenes.find((s) => s.id === scene)!.light;
+  const scenePicker = (
+    <ScenePicker
+      value={scene}
+      change={(next) => {
+        setScene(next);
+        try {
+          localStorage.setItem("lms.scene", next);
+        } catch {
+          // The scene still changes when storage is disabled.
+        }
+      }}
+    />
+  );
+  const settingsDialog = useRef<HTMLDialogElement>(null);
+  const settingsButton = (
     <button
       className="themeToggle"
       type="button"
-      aria-label={themeLabel}
-      title={themeLabel}
-      onClick={() => {
-        setLight(!light);
-        try {
-          localStorage.setItem("lms.theme", light ? "dark" : "light");
-        } catch {
-          // Theme still works when storage is disabled.
-        }
-      }}
+      aria-label="Cài đặt"
+      title="Cài đặt"
+      onClick={() => settingsDialog.current?.showModal()}
     >
-      {light ? <Moon /> : <Sun />}
+      <Settings />
     </button>
   );
+  const [overview, setOverview] = useState<Overview>();
   const [studio, open] = useState(false);
   const [trial, test] = useState(
     new URLSearchParams(location.search).get("demo") || "",
@@ -291,7 +342,7 @@ function App() {
   }, []);
   const [lab, setLab] = useState(false);
   const [playing, play] = useState(false);
-  const [stage, setStage] = useState(0);
+  const [log, setLog] = useState<LogEntry[]>([]);
   const finish = useCallback(() => play(false), []);
   const controller = useRef<AbortController | null>(null);
   const examplesDialog = useRef<HTMLDialogElement>(null);
@@ -426,6 +477,14 @@ function App() {
     if (!users.length || studio) return;
     let live = true;
     setSamples([]);
+    setOverview(undefined);
+    // The start screen still works without these counts.
+    fetch("/api/overview?user=" + id)
+      .then((r) => (r.ok ? r.json() : undefined))
+      .then((data) => {
+        if (live) setOverview(data);
+      })
+      .catch(() => {});
     fetch("/api/catalog?user=" + id)
       .then((r) => r.json())
       .then((c) => {
@@ -459,7 +518,12 @@ function App() {
     const started = performance.now();
     const abort = new AbortController();
     controller.current = abort;
-    setStage(0);
+    const steps: LogEntry[] = [];
+    setLog([]);
+    const onStage = (stage: number) => {
+      steps.push({ stage, ms: performance.now() - started });
+      setLog([...steps]);
+    };
     const threadId = active?.id ?? newThreadId();
     let nextContext = context;
     if (chat) {
@@ -481,14 +545,22 @@ function App() {
       const record: ChatThread = {
         id: threadId,
         owner,
-        provider: model,
+        provider,
         title: active?.title || s.trim().replace(/\s+/g, " ").slice(0, 120),
         updated: Date.now(),
         result: admin ? data : undefined,
         context: nextContext,
         turns: [
           ...turns,
-          { id: turnId, question: s, reply, failed, ms: data?.ms, ...summary },
+          {
+            id: turnId,
+            question: s,
+            reply,
+            failed,
+            ms: data?.ms,
+            log: steps,
+            ...summary,
+          },
         ],
       };
       setActiveId(threadId);
@@ -514,13 +586,12 @@ function App() {
               : source,
         },
       );
-      const { ok: success, data } = await readChat<Result>(r, setStage);
+      const { ok: success, data } = await readChat<Result>(r, onStage);
       if (
         chat &&
         success &&
         !matchMedia("(prefers-reduced-motion: reduce)").matches
       ) {
-        setStage(12);
         const pause = 740 - (performance.now() - started);
         if (pause > 0)
           await new Promise<void>((resolve) => {
@@ -610,10 +681,13 @@ function App() {
     query: DisplayQuery,
     contextual: boolean,
   ): { activity: string; operation: string; table?: TableData } {
-    const fields = Object.keys(items[0] || {});
-    const single = fields.length === 1 && fields[0] === "value";
     const room =
       query.class_name || (u?.classes.length === 1 ? u.classes[0] : null);
+    // The table title already names the class when there is only one.
+    const fields = Object.keys(items[0] || {}).filter(
+      (key) => !(key === "class_name" && room && items[0].student_name),
+    );
+    const single = fields.length === 1 && fields[0] === "value";
     const scope = room
       ? "Lớp " + room
       : query.scope === "my_school"
@@ -709,7 +783,9 @@ function App() {
               typeof value === "number" && max && query.operation !== "sum"
                 ? Math.min(100, Math.max(0, (value / max) * 100))
                 : undefined;
-            return { text: format(value, field), percent };
+            const low =
+              max === 10 && percent !== undefined && Number(value) < 5;
+            return { text: format(value, field), percent, low };
           });
           return single ? [{ text: aggregate() }, ...cells] : cells;
         }),
@@ -745,15 +821,18 @@ function App() {
   return (
     <div
       data-theme={light ? "light" : "dark"}
+      data-scene={scene}
       className={focus ? "cinema" + (rail ? " withRail" : "") : "dashboard"}
     >
+      {focus && <Scene scene={scene} calm={!welcome} />}
       {focus && rail && (
         <Sidebar
           key={owner}
           role={u?.role}
           school={u?.school}
           roleSelect={roleSelect}
-          themeButton={themeButton}
+          scenePicker={scenePicker}
+          settingsButton={settingsButton}
           threads={mine}
           active={activeId}
           busy={busy || loading}
@@ -777,10 +856,11 @@ function App() {
                 <PanelLeft />
               </button>
             )}
-            <div className="wordmark">
-              <Sparkles />
-              LMS AI
-            </div>
+            {rail ? (
+              <div className="threadHeading">{active?.title}</div>
+            ) : (
+              <div className="wordmark">LMS AI</div>
+            )}
             {!rail && (
               <label className="rolePick">
                 {u?.role}
@@ -789,7 +869,7 @@ function App() {
               </label>
             )}
             <span className="spacer" />
-            {!rail && themeButton}
+            {!rail && settingsButton}
             {admin && (
               <button
                 className="openLab"
@@ -825,11 +905,11 @@ function App() {
             <span className="divider" />
             {!studio && (
               <button className="backChat" onClick={() => switchView(false)}>
-                <Sparkles /> Mở chat
+                <MessageSquareText /> Mở chat
               </button>
             )}
             <span className="spacer" />
-            {themeButton}
+            {scenePicker}
             <button
               className="active"
               disabled={busy}
@@ -980,10 +1060,20 @@ function App() {
                     focus={focus}
                     playing={playing}
                     finish={finish}
-                    stage={stage}
+                    log={log}
                     turns={turns}
                     pending={pending}
                     mock={provider === "mock"}
+                    welcome={
+                      <Welcome
+                        scene={scene}
+                        school={u?.school}
+                        overview={overview}
+                        busy={busy || loading}
+                        // These are sample questions, so no paid model call is needed.
+                        ask={(question) => run("natural", question, "mock")}
+                      />
+                    }
                     showRows={
                       admin &&
                       rows?.length &&
@@ -1093,30 +1183,6 @@ function App() {
                           <BookOpenText />
                           <span>Câu mẫu</span>
                         </button>
-                        <span className="v5Only">Optimized V5</span>
-                        <label className="modePick">
-                          {
-                            {
-                              mock: "Ngoại tuyến",
-                              openai: "API",
-                              ollama: "Ollama",
-                            }[provider]
-                          }
-                          <ChevronDown />
-                          <select
-                            value={provider}
-                            disabled={busy}
-                            aria-label="Nhà cung cấp mô hình"
-                            onChange={(e) => {
-                              resetChat();
-                              setProvider(e.target.value);
-                            }}
-                          >
-                            <option value="mock">Ngoại tuyến</option>
-                            <option value="openai">AI · API</option>
-                            <option value="ollama">Ollama</option>
-                          </select>
-                        </label>
                       </>
                     ) : (
                       <>
@@ -1178,28 +1244,64 @@ function App() {
                 </div>
                 {focus && welcome && (
                   <div className="suggestions">
-                    {[GraduationCap, ChartNoAxesCombined, CalendarCheck2].map(
-                      (Icon, i) => {
-                        const sample = samples[[18, 12, 13][i]] || samples[i];
-                        return (
-                          sample && (
-                            <button
-                              key={i}
-                              onClick={() => reloadQuestion(sample)}
-                            >
-                              <Icon />
-                              {sample[0]}
-                            </button>
-                          )
-                        );
-                      },
-                    )}
+                    {[18, 12].map((index, i) => {
+                      const sample = samples[index] || samples[i + 1];
+                      return (
+                        sample && (
+                          <button
+                            key={i}
+                            onClick={() => reloadQuestion(sample)}
+                          >
+                            {sample[0]}
+                          </button>
+                        )
+                      );
+                    })}
                   </div>
                 )}
-                {focus && (
+                {focus && !welcome && (
                   <small className="disclaimer">
                     {u?.school} · Dữ liệu mô phỏng
                   </small>
+                )}
+                {focus && (
+                  <dialog
+                    ref={settingsDialog}
+                    className="examplesDialog settingsDialog"
+                    aria-label="Cài đặt"
+                  >
+                    <h3>
+                      Cài đặt
+                      <button
+                        aria-label="Đóng"
+                        onClick={() => settingsDialog.current?.close()}
+                      >
+                        <X />
+                      </button>
+                    </h3>
+                    <div>
+                      <span className="settingName">Giao diện</span>
+                      {scenePicker}
+                      <label htmlFor="provider">Nguồn trả lời</label>
+                      <select
+                        id="provider"
+                        value={provider}
+                        disabled={busy}
+                        onChange={(e) => {
+                          resetChat();
+                          setProvider(e.target.value);
+                        }}
+                      >
+                        <option value="openai">AI qua API, hỏi tự do</option>
+                        <option value="ollama">Ollama trên máy chủ</option>
+                        <option value="mock">Ngoại tuyến, chỉ câu mẫu</option>
+                      </select>
+                      <small>
+                        Đổi nguồn sẽ mở cuộc trò chuyện mới. Bộ xử lý truy vấn:
+                        Optimized V5.
+                      </small>
+                    </div>
+                  </dialog>
                 )}
                 {focus && (
                   <dialog ref={examplesDialog} className="examplesDialog">

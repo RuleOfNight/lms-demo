@@ -5,10 +5,10 @@ import "./chatTable.css";
 export type TableData = {
   title: string;
   columns: { name: string; numeric: boolean }[];
-  rows: { text: string; percent?: number }[][];
+  rows: { text: string; percent?: number; low?: boolean }[][];
 };
 
-const pageSize = 5;
+const pageSize = 10;
 
 export const ChatTable = memo(function ChatTable({
   data,
@@ -63,7 +63,7 @@ export const ChatTable = memo(function ChatTable({
                     className={data.columns[j].numeric ? "numeric" : ""}
                   >
                     {cell.percent !== undefined ? (
-                      <span className="scoreValue">
+                      <span className={"scoreValue" + (cell.low ? " low" : "")}>
                         <span className="meter" aria-hidden="true">
                           <span style={{ width: cell.percent + "%" }} />
                         </span>

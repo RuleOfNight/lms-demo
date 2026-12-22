@@ -145,7 +145,8 @@ def test_chat_answers():
     assert "2,86 điểm" in lowest["answer"]
     assert "50,00 điểm" in post(examples[8][1])["answer"]
     assert "14 học sinh lớp 10A1 có điểm Toán dưới 5" in post(examples[0][1])["answer"]
-    assert "Tiếng Anh là 6,07" in post(examples[12][1])["answer"]
+    averages = post(examples[12][1])["answer"]
+    assert "cao nhất là Địa lý (6,42), thấp nhất là Hóa học (5,53)" in averages
     assert "không có học sinh nào" in post(examples[6][1])["answer"]
     assert (
         "ít nhất 2 học sinh" in post(spec(grade(), fields=[CLASS], limit=2))["answer"]
@@ -208,6 +209,23 @@ def test_dashboard_is_admin_only():
     ).json()
     assert reply["routing"] and len(reply["stages"]) == 12
     assert "SELECT" in reply["stages"][8]["output"]
+
+
+def test_overview(reference):
+    data = client.get("/api/overview?user=home1").json()
+    assert data["room"] == "10A1"
+    # Every headline must equal the number of students its question returns.
+    for item in data["items"]:
+        reply = client.post(
+            "/api/query/natural?user=home1",
+            json={"prompt": item["question"], "provider": "mock"},
+        ).json()
+        assert item["count"] == len(reply["rows"])
+    assert len(data["items"]) == 3
+    assert data["items"][1]["count"] == sum(r["late_count"] >= 2 for r in reference)
+    math = client.get("/api/overview?user=math").json()["items"]
+    assert [x["label"] for x in math] == ["em có điểm Toán dưới 5"]
+    assert client.get("/api/overview?user=unknown").status_code == 403
 
 
 def test_reopen_conversations(tmp_path, monkeypatch):

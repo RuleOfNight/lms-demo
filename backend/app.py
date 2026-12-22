@@ -17,6 +17,7 @@ from backend import policy as p
 from backend import studio
 from backend.llm import cross, optimized
 from backend.llm import providers as model
+from backend.llm.examples import examples as catalog_examples
 from backend.llm.pricing import estimate
 from backend.paths import DIST
 from backend.query import compiler, executor
@@ -84,6 +85,44 @@ def examples(user: str):
     if user == "admin":
         return items
     return [(question, {"dataset": spec["dataset"]}) for question, spec in items]
+
+
+# Sample questions summarized on the chat start screen.
+headlines = [
+    (catalog_examples[5][1]["filters"], "em có điểm Toán hoặc Ngữ văn dưới 5"),
+    (catalog_examples[13][1]["filters"], "em đi học muộn từ 2 lần trở lên"),
+    (
+        catalog_examples[14][1]["filters"],
+        "em vừa có điểm văn minh dưới 70, vừa dưới 5 môn Toán hoặc Văn",
+    ),
+]
+
+
+@app.get("/api/overview")
+def overview(user: str):
+    u = identity(user)
+    available = model.samples(u)
+    wanted = headlines
+    if not any(spec.get("filters") == headlines[0][0] for _, spec in available):
+        # Single-subject teachers cannot read the combined Toán/Văn condition.
+        wanted = [(catalog_examples[0][1]["filters"], "em có điểm Toán dưới 5")]
+    items = []
+    for filters, label in wanted:
+        found = next((x for x in available if x[1].get("filters") == filters), None)
+        if not found:
+            continue
+        question, spec = found
+        count = {
+            k: spec[k]
+            for k in ("dataset", "scope", "class_name", "period", "filters")
+            if k in spec
+        }
+        # Same validation and access rules as a typed question.
+        q = p.Query.model_validate({**count, "operation": "count"}, context=u)
+        plan = p.make_plan(q, p.authorize(q, u))
+        rows = executor.execute(compiler.build(plan, studio.resolver(q.dataset, u)))
+        items.append(dict(count=rows[0]["value"], label=label, question=question))
+    return {"room": u["classes"][0], "items": items}
 
 
 @app.delete("/api/conversations/{thread}/context", status_code=204)

@@ -6,16 +6,18 @@
     "dev": "vite frontend"
   },
   "dependencies": {
-    "react": "^19",
-    "react-dom": "^19",
+    "@fontsource-variable/big-shoulders": "^5.3.1",
+    "@fontsource/be-vietnam-pro": "^5.3.1",
+    "highlight.js": "^11",
     "lucide-react": "^0.545",
-    "highlight.js": "^11"
+    "react": "^19",
+    "react-dom": "^19"
   },
   "devDependencies": {
-    "vite": "^7",
-    "typescript": "^5",
     "@types/react": "^19",
     "@types/react-dom": "^19",
-    "prettier": "^3"
+    "prettier": "^3",
+    "typescript": "^5",
+    "vite": "^7"
   }
 }

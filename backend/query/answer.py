@@ -275,6 +275,28 @@ def answer(plan: p.Plan, rows: list[dict], extra: dict) -> str:
                 + "."
             )
         return f"{when}, " + join([group_result(row) for row in rows]) + where + "."
+    known = [row for row in rows if row["value"] is not None]
+    if (
+        q.operation == "avg"
+        and len(q.group_by) == 1
+        and len(known) > 3
+        and len(rows) < q.limit
+    ):
+        # The table lists every group, so the text only points out the extremes.
+        def extreme(pick):
+            shown = amount(q.metric, pick(row["value"] for row in known))
+            names = [
+                group_result(row).removesuffix(" là " + shown)
+                for row in known
+                if amount(q.metric, row["value"]) == shown
+            ]
+            return f"{join(names)} ({shown})", shown
+
+        (top, high), (bottom, low) = extreme(max), extreme(min)
+        if high != low:
+            missing = len(rows) - len(known)
+            note = f" Có {missing} nhóm chưa có dữ liệu." if missing else ""
+            return f"{when}, {title} của {target} cao nhất là {top}, thấp nhất là {bottom}.{note}"
     by = {"subject": "môn", p.CLASS: "lớp", p.NAME: "học sinh"}
     groups = join([by[k] for k in q.group_by])
     preview = join([group_result(row) for row in rows[:8]])

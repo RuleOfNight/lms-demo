@@ -1,202 +1,116 @@
-.themeToggle {
-  border-radius: 50%;
-  padding: 9px;
-  flex: none;
+/* Shared colors. Each scene below adjusts them for its own sky. */
+[data-theme] {
+  --display: "Big Shoulders Variable", "Be Vietnam Pro", sans-serif;
+  font-family: "Be Vietnam Pro", "Segoe UI", sans-serif;
 }
-.cinemaHeader .themeToggle {
-  padding: 9px;
+[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f3f7fa;
+  --surface: #ffffff;
+  --raised: #eaf0f5;
+  --tint: #d9e7f4;
+  --ink: #0d2036;
+  --soft: #2b4059;
+  --muted: #4b6079;
+  --line: #cfdae5;
+  --accent: #14508c;
+  --accent-strong: #0d3b6a;
+  --on-accent: #ffffff;
+  --low: #b23327;
+  --shade: #0d203673;
 }
-@media (max-width: 520px) {
-  .cinemaHeader .rolePick {
-    display: none;
-  }
-  .cinemaHeader {
-    gap: 6px;
-  }
-  .cinemaHeader .themeToggle {
-    padding: 7px;
-  }
+[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0b1422;
+  --surface: #132032;
+  --raised: #1d2d43;
+  --tint: #1f3a5a;
+  --ink: #eef4fb;
+  --soft: #cbd7e5;
+  --muted: #9db0c6;
+  --line: #2b3f58;
+  --accent: #ffd27a;
+  --accent-strong: #ffe0a3;
+  --on-accent: #2a1c02;
+  --low: #ff9f92;
+  --shade: #03070ec7;
 }
 
-.cinema[data-theme="light"] {
-  color-scheme: light;
-  --line: #dce1f0;
-  --blue: #5149c6;
-  --muted: #5c6784;
-  --ink: #202741;
-  color: var(--ink);
-  background:
-    radial-gradient(ellipse at 50% 35%, #eef1ff, transparent 64%), #fcfdff;
-  &::before {
-    opacity: 0.48;
-  }
-  &::after {
-    display: none;
-  }
-  .chatRail {
-    background: #f4f5fb;
-    border-color: var(--line);
-  }
-  .railHead > svg,
-  .createThread svg,
-  .selected .threadTitle svg,
-  .wordmark svg,
-  .reply > strong svg,
-  .allSamples svg,
-  .suggestions svg {
-    color: var(--blue);
-  }
-  .wordmark svg,
-  .reply > strong svg {
-    stroke: #665ce3;
-    fill: #8478ff;
-    filter: drop-shadow(0 0 8px #6252e830);
-  }
-  .wordmark,
-  .reply > strong,
-  .profileDetails strong,
-  .threadSearch input,
-  .threadDialog input,
-  label option,
-  .threadTitle,
-  .chatProgress .activity,
-  .threadRow .threadTitle:hover,
-  .suggestions button {
-    color: var(--ink);
-  }
-  label,
-  button,
-  .reply button,
-  .profileDetails,
-  .emptyThreads,
-  .threadGroup,
-  .threadSearch,
-  .intro p,
-  .disclaimer,
-  .threadTitle svg,
-  .dialogTitle,
-  .threadSearch input::placeholder,
-  .composer::placeholder {
-    color: var(--muted);
-  }
-  .rolePick,
-  .railFoot,
-  .cinemaHeader button,
-  .suggestions button {
-    border-color: var(--line);
-  }
-  .createThread,
-  .threadRow.selected,
-  .question {
-    background: linear-gradient(115deg, #e4eaff, #ebe7ff);
-    color: #312c79;
-    border-color: #cfd4fa;
-  }
-  .selected .threadTitle,
-  .v5Only,
-  .chatProgress .operation svg,
-  .railProfile:hover strong {
-    color: var(--blue);
-  }
-  .threadSearch,
-  .threadDialog input,
-  .examplesDialog,
-  .threadDialog,
-  .toBottom,
-  .suggestions button,
-  label option {
-    background: #fff;
-    border-color: var(--line);
-  }
-  .threadSearch:focus-within,
-  .threadDialog input:focus {
-    border-color: #8f8aea;
-  }
-  .examplesDialog,
-  .threadDialog {
-    color: var(--ink);
-    box-shadow: 0 16px 60px #17225924;
-  }
-  .examplesDialog::backdrop,
-  .threadDialog::backdrop,
-  .railShade {
-    background: #22284d47;
-  }
-  button:hover:enabled,
-  .threadRow:hover,
-  .modePick:hover,
-  summary:hover {
-    background: #e4e8fb;
-    color: var(--blue);
-  }
-  .intro h1 {
-    background-image: linear-gradient(105deg, #2351ae, #35316f 49%, #8041cb);
-  }
-  .thinking strong {
-    background-image: linear-gradient(
-      100deg,
-      #5149bd 30%,
-      #9185ea 48%,
-      #5149bd 66%
-    );
-  }
-  .composerBox {
-    background: white;
-    border-color: #c8cced;
-    box-shadow:
-      0 10px 45px #384ba314,
-      0 2px 6px #5a54b009;
-  }
-  .composerBox:focus-within {
-    border-color: #928aed;
-    box-shadow: 0 10px 42px #5a54b020;
-  }
-  .primary,
-  .threadDialog .confirm {
-    background: linear-gradient(135deg, #4662de, #7954d6);
-    color: white;
-  }
-  .primary:hover:enabled,
-  .threadDialog .confirm:hover:enabled {
-    background: #4840bc;
-    color: white;
-  }
-  .primary:disabled {
-    background: #e9ebf6;
-    color: #75809e;
-  }
-  .reply.failed,
-  .threadDialog .danger,
-  .railWarning {
-    color: #ad2446;
-  }
-  .suggestions button:nth-child(2) svg {
-    color: #7746ce;
-  }
-  .suggestions button:nth-child(3) svg {
-    color: #c33472;
-  }
+/* Sidebar: a dark wing beside the stage, except in the pale aurora. */
+[data-scene] {
+  --rail: linear-gradient(180deg, #08203af5, #0a2947f0 58%, #0c3052db);
+  --rail-ink: #f3f8fd;
+  --rail-soft: #c9d9e8;
+  --rail-muted: #9fb8cf;
+  --rail-line: #ffffff21;
+  --rail-hover: #ffffff14;
+  --rail-active: #ffffff24;
+  --rail-action: #ffc65c;
+  --rail-on-action: #2d1d00;
+}
+[data-scene="night"] {
+  --rail: linear-gradient(180deg, #060d18f5, #081322e8 60%, #0a192bc7);
+  --rail-action: #ffd27a;
+}
+[data-scene="aurora"] {
+  --bg: #080a16;
+  --surface: #15182c;
+  --raised: #20243f;
+  --tint: #2a2b57;
+  --ink: #f4f5ff;
+  --soft: #ced3ee;
+  --muted: #a5accd;
+  --line: #343a5c;
+  --accent: #a9b4ff;
+  --accent-strong: #c6ceff;
+  --on-accent: #12143a;
+  --rail: linear-gradient(180deg, #090b1af2, #0f1230e0 60%, #171642c4);
+  --rail-soft: #ccd1ee;
+  --rail-muted: #a0a7cb;
+  --rail-action: linear-gradient(115deg, #8ff0dd, #a9b4ff 55%, #e3a4f5);
+  --rail-on-action: #10122f;
+}
+[data-scene="dawn"] {
+  --bg: #fafbff;
+  --surface: #ffffff;
+  --raised: #eff0fb;
+  --tint: #e4e4fb;
+  --ink: #1d2142;
+  --soft: #3b4068;
+  --muted: #595f88;
+  --line: #d9dbf0;
+  --accent: #4a45b8;
+  --accent-strong: #38349a;
+  --rail: linear-gradient(180deg, #ffffffd9, #f6f4ffc2 60%, #f1eeffa6);
+  --rail-ink: #1d2142;
+  --rail-soft: #3b4068;
+  --rail-muted: #595f88;
+  --rail-line: #3a3a8a21;
+  --rail-hover: #4a45b812;
+  --rail-active: #4a45b821;
+  --rail-action: linear-gradient(115deg, #3565c4, #5a4fd0 55%, #9a45b8);
+  --rail-on-action: #ffffff;
 }
 
 .dashboard[data-theme="dark"] {
   color-scheme: dark;
   min-height: 100dvh;
-  --line: #31354b;
-  --blue: #a8b8ff;
-  --muted: #aeb7d2;
+  --line: #303843;
+  --blue: #8db6ec;
+  --muted: #9aa5b4;
   color: #eef0ff;
-  background: #0a0c19;
+  background: #14181e;
   header,
   section {
-    background: #141729;
+    background: #1b2027;
     color: inherit;
   }
   select,
   textarea,
   .studio input:not([type="checkbox"]),
   .search {
-    background: #0d1020;
-    border-color: #383e5a;
+    background: #14181e;
+    border-color: #3b4553;
     color: inherit;
   }
   header strong,
@@ -207,13 +121,13 @@
   aside summary,
   th,
   .studio .published h3 {
-    color: #dce1fe;
+    color: #dde4ec;
   }
   .logo,
   .primary,
   .question,
   .reached b {
-    background: #5754cc;
+    background: #2f63a8;
     color: white;
   }
   .stats,
@@ -224,7 +138,7 @@
   .steps b,
   .intro > svg,
   .join {
-    background: #1d2137;
+    background: #242b34;
   }
   td,
   th,
@@ -240,8 +154,8 @@
   .backChat,
   .routing > div span:nth-child(n),
   .join {
-    background: #282e50;
-    color: #bdcaff;
+    background: #22344d;
+    color: #aecbf2;
   }
   .success,
   .studio .published,
@@ -255,10 +169,10 @@
   }
   .chatProgress .activity,
   .toBottom {
-    color: #ccd1e7;
+    color: #c5cdd8;
   }
   .code pre span {
-    color: #bfccff;
+    color: #aecbf2;
   }
   .code pre .hljs-string,
   .code pre .hljs-number {

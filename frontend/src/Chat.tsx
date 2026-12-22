@@ -1,15 +1,13 @@
-import { useEffect, useRef, useState, useLayoutEffect, memo } from "react";
-import { ChatTable, type TableData } from "./ChatTable";
 import {
-  Check,
-  Copy,
-  Clock3,
-  Database,
-  Sparkles,
-  Table2,
-  ArrowDown,
-  Workflow,
-} from "lucide-react";
+  useEffect,
+  useRef,
+  useState,
+  useLayoutEffect,
+  type ReactNode,
+} from "react";
+import { Thoughts, type LogEntry } from "./Thoughts";
+import { ChatTable, type TableData } from "./ChatTable";
+import { Check, Copy, Table2, ArrowDown } from "lucide-react";
 
 export type Turn = {
   id: number;
@@ -18,6 +16,7 @@ export type Turn = {
   failed?: boolean;
   ms?: number;
   activity?: string;
+  log?: LogEntry[];
   operation?: string;
   table?: TableData;
 };
@@ -67,87 +66,6 @@ export async function readChat<T>(
   }
 }
 
-// Project a moving family of curved filaments onto a softly illuminated sphere.
-export const Halo = memo(function Halo({ small = false }: { small?: boolean }) {
-  const canvas = useRef<HTMLCanvasElement>(null);
-  useEffect(() => {
-    const el = canvas.current!;
-    const ctx = el.getContext("2d");
-    if (!ctx) return;
-    const motion = matchMedia("(prefers-reduced-motion: reduce)");
-    let frame = 0,
-      previous = -50;
-    const size = small ? 80 : 320;
-    el.width = el.height = size * 2;
-    ctx.scale(size / 100, size / 100);
-    ctx.translate(100, 100);
-    const gradient = ctx.createLinearGradient(-65, -26, 65, 26);
-    ["#61fbff", "#3b8aff", "#8f72ff", "#ff89ef"].forEach((c, i) =>
-      gradient.addColorStop(i / 3, c),
-    );
-    const glow = ctx.createRadialGradient(0, 0, 12, 0, 0, 100);
-    glow.addColorStop(0, "#6577ff35");
-    glow.addColorStop(0.6, "#5141ff42");
-    glow.addColorStop(1, "#536eff00");
-    function draw(now: number) {
-      cancelAnimationFrame(frame);
-      if (!motion.matches && !document.hidden)
-        frame = requestAnimationFrame(draw);
-      if (!motion.matches && now - previous < 33) return;
-      previous = now;
-      const t = motion.matches ? 0 : now * (small ? 0.002 : 0.00065);
-      const c = ctx!;
-      c.clearRect(-100, -100, 200, 200);
-      c.fillStyle = glow;
-      c.fillRect(-100, -100, 200, 200);
-      c.strokeStyle = gradient;
-      c.globalCompositeOperation = "lighter";
-      const count = small ? 16 : 46;
-      for (let i = 0; i < count; i++) {
-        const f = i / count,
-          m = f * 2 * Math.PI;
-        c.globalAlpha = 0.23 + 0.22 * Math.cos(m + t) ** 2;
-        c.lineWidth = small ? 1.75 : 0.62;
-        c.beginPath();
-        for (let j = 0; j <= 128; j++) {
-          const a = (j * Math.PI) / 64;
-          const radius =
-            53 +
-            9 * Math.sin(3 * a + t + m) +
-            5 * Math.cos(2 * a - 1.2 * t + m) +
-            4 * Math.sin(a * 4 + t * 1.4 - m);
-          const x = radius * Math.cos(a),
-            y = radius * Math.sin(a);
-          c.lineTo(x, y + 7 * Math.sin(2 * a + m - t));
-        }
-        c.closePath();
-        c.stroke();
-      }
-      c.globalAlpha = 1;
-      c.globalCompositeOperation = "source-over";
-    }
-    const restart = () => {
-      previous = -50;
-      draw(performance.now());
-    };
-    restart();
-    motion.addEventListener("change", restart);
-    document.addEventListener("visibilitychange", restart);
-    return () => {
-      cancelAnimationFrame(frame);
-      motion.removeEventListener("change", restart);
-      document.removeEventListener("visibilitychange", restart);
-    };
-  }, [small]);
-  return (
-    <canvas
-      className={small ? "halo small" : "halo"}
-      ref={canvas}
-      aria-hidden="true"
-    />
-  );
-});
-
 function CopyAnswer({ value }: { value: string }) {
   const [copied, setCopied] = useState(false);
   useEffect(() => {
@@ -176,43 +94,44 @@ function CopyAnswer({ value }: { value: string }) {
 }
 
 function Progress({ turn }: { turn: Turn }) {
-  if (!turn.activity || turn.ms == null) return null;
-  const time =
-    turn.ms >= 1000
-      ? (turn.ms / 1000).toLocaleString("vi-VN", { maximumFractionDigits: 1 }) +
-        " giây"
-      : Math.max(1, Math.round(turn.ms)) + " ms";
-  return (
-    <div className="chatProgress">
-      <div className="duration">
-        <Clock3 /> Đã xử lý trong {time}
-      </div>
-      <div className="activity">{turn.activity}</div>
-      <div className="operation">
-        <Database /> {turn.operation}
-      </div>
-    </div>
-  );
+  // A fast answer delivers every step at once, so its times say nothing.
+  const steps = turn.log ?? [];
+  const spread = steps.length
+    ? steps[steps.length - 1].ms - steps[0].ms > 100
+    : false;
+  const lines: { text: string; ms?: number }[] = steps.map(({ stage, ms }) => {
+    // "Đang đọc câu hỏi" becomes "Đọc câu hỏi" once the step is over.
+    const text = (phases[stage - 1] ?? "").replace("Đang ", "");
+    return {
+      text: text.charAt(0).toUpperCase() + text.slice(1),
+      ms: spread ? ms : undefined,
+    };
+  });
+  if (turn.activity) lines.push({ text: turn.activity });
+  if (turn.operation) lines.push({ text: turn.operation });
+  return <Thoughts lines={lines} total={turn.ms} />;
 }
 
 export function Conversation({
   turns,
   pending,
-  stage,
+  log: steps,
   mock,
   focus,
   playing,
   finish,
   showRows,
+  welcome,
 }: {
   turns: Turn[];
   pending: string;
-  stage: number;
+  log: LogEntry[];
   mock: boolean;
   focus: boolean;
   playing: boolean;
   finish: () => void;
   showRows?: () => void;
+  welcome: ReactNode;
 }) {
   const log = useRef<HTMLDivElement>(null);
   const pinned = useRef(true);
@@ -265,9 +184,9 @@ export function Conversation({
       ? el.scrollTop +
         answer.getBoundingClientRect().top -
         el.getBoundingClientRect().top -
-        24
+        12
       : el.scrollHeight;
-  }, [turns, pending, visible, playing, focus, stage]);
+  }, [turns, pending, visible, playing, focus, steps]);
   return (
     <div className="chatViewport">
       <div
@@ -285,20 +204,10 @@ export function Conversation({
         {!turns.length &&
           !pending &&
           (focus ? (
-            <div className="intro">
-              <Halo />
-              <h1>Mình có thể giúp gì?</h1>
-              <p>
-                {mock
-                  ? "Chọn câu hỏi mẫu để bắt đầu trò chuyện."
-                  : "Hỏi mình về điểm số, chuyên cần hay tình hình của lớp."}
-              </p>
-            </div>
+            welcome
           ) : (
             <div className="reply">
-              <strong>
-                <Sparkles /> LMS AI
-              </strong>
+              <strong>LMS AI</strong>
               {mock
                 ? "Chọn một câu hỏi mẫu để bắt đầu."
                 : "Bạn muốn biết gì về lớp mình?"}
@@ -310,9 +219,7 @@ export function Conversation({
             <div className="exchange complete" key={turn.id}>
               <div className="question">{turn.question}</div>
               <div className={turn.failed ? "reply failed" : "reply"}>
-                <strong>
-                  <Sparkles /> LMS AI
-                </strong>
+                <strong>LMS AI</strong>
                 <Progress turn={turn} />
                 <div
                   className="answerText"
@@ -345,49 +252,19 @@ export function Conversation({
         {pending && (
           <div className="exchange" key="pending">
             <div className="question">{pending}</div>
-            <div className="thinking" role="status">
-              <Halo small />
-              <div>
-                <strong>Đang suy nghĩ</strong>
-                <span className="dots" aria-hidden="true">
-                  <b />
-                  <b />
-                  <b />
-                </span>
-              </div>
-              <svg className="signal" viewBox="0 0 460 60" aria-hidden="true">
-                <defs>
-                  <linearGradient id="filament">
-                    <stop stopColor="#8cd8ff" stopOpacity="0" />
-                    <stop offset=".25" stopColor="#679bff" />
-                    <stop offset=".55" stopColor="#bb93ff" />
-                    <stop offset="1" stopColor="#eb94ff" stopOpacity="0" />
-                  </linearGradient>
-                </defs>
-                {Array.from({ length: 14 }, (_, i) => (
-                  <path
-                    key={i}
-                    fill="none"
-                    stroke="url(#filament)"
-                    opacity=".4"
-                    style={{ animationDelay: -i * 0.09 + "s" }}
-                    d={`M0 30 Q75 ${12 + i * 3} 135 30 T245 30 Q290 ${-10 + i * 5} 345 30 T460 30`}
-                  />
-                ))}
-              </svg>
-            </div>
-            <div className="chatProgress liveProgress" role="status">
-              <div className="activity">
-                {stage >= 12
-                  ? "Mình đã tra xong dữ liệu bạn được phép xem."
-                  : stage >= 8
-                    ? "Mình đang tra cứu dữ liệu trong phạm vi bạn được xem."
-                    : "Mình đang xác định dữ liệu cần tra cứu cho câu hỏi này."}
-              </div>
-              <div className="operation" key={stage}>
-                <Workflow />
-                {phases[stage - 1] || "Đang gửi câu hỏi"}
-              </div>
+            <div className="reply">
+              <strong>LMS AI</strong>
+              <Thoughts
+                live
+                lines={
+                  steps.length
+                    ? steps.map(({ stage, ms }) => ({
+                        text: phases[stage - 1],
+                        ms: ms > 100 ? ms : undefined,
+                      }))
+                    : [{ text: "Đang gửi câu hỏi" }]
+                }
+              />
             </div>
           </div>
         )}

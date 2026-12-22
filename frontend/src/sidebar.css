@@ -12,11 +12,13 @@
   position: relative;
   display: flex;
   flex-direction: column;
-  width: clamp(248px, 21vw, 306px);
+  width: clamp(256px, 21vw, 300px);
   flex: none;
-  padding: 0 15px;
-  background: linear-gradient(165deg, #15172af5, #0e1020fb 52%, #101124);
-  border-right: 1px solid #aeb0ff1c;
+  padding: 0 14px;
+  background: var(--rail);
+  backdrop-filter: blur(3px);
+  box-shadow: 14px 0 44px #0207102e;
+  color: var(--rail-ink);
   outline: 0;
 }
 .railHead,
@@ -30,142 +32,166 @@
   gap: 10px;
 }
 .railHead {
-  min-height: 70px;
-  padding-left: 9px;
+  min-height: 76px;
+  padding-left: 8px;
   font-size: 16px;
   font-weight: 600;
-  letter-spacing: -0.2px;
-}
-.railHead > svg {
-  color: #b1adff;
-  width: 20px;
-  height: 20px;
 }
 .railHead button {
   margin-left: auto;
 }
-.cinema .createThread {
-  border: 1px solid #ada5ff45;
-  background: linear-gradient(110deg, #677afe33, #a578fa22);
-  color: #e8e7ff;
-  font-weight: 600;
-  font-size: 14px;
-  gap: 12px;
-  padding: 13px 15px;
-  justify-content: flex-start;
-  border-radius: 13px;
+.chatRail .wordmark {
+  font-size: 32px;
+  color: var(--rail-ink);
 }
-.createThread svg {
-  color: #b8b6ff;
+.cinema .chatRail :is(.railHead, .railFoot) button {
+  color: var(--rail-muted);
+}
+.cinema .chatRail button:hover:enabled {
+  background: var(--rail-hover);
+  color: var(--rail-ink);
+}
+.cinema .chatRail .createThread {
+  background: var(--rail-action);
+  color: var(--rail-on-action);
+  font-weight: 600;
+  font-size: 15px;
+  gap: 10px;
+  padding: 12px 14px;
+  justify-content: flex-start;
+  border-radius: 10px;
+}
+.cinema .chatRail .createThread:hover:enabled {
+  background: var(--rail-action);
+  color: var(--rail-on-action);
+  filter: brightness(1.08);
 }
 .threadSearch {
-  background: #070a165c;
-  border: 1px solid #ffffff17;
-  border-radius: 12px;
-  padding: 0 13px;
-  margin: 13px 0 8px;
-  color: #98a0bf;
+  padding: 0 8px;
+  margin: 10px 0 0;
+  color: var(--rail-muted);
+  border-bottom: 1px solid var(--rail-line);
 }
 .threadSearch:focus-within {
-  border-color: #a0aaff8a;
+  border-color: var(--rail-ink);
 }
 .threadSearch input,
 .threadDialog input {
   min-width: 0;
   width: 100%;
   outline: none;
-  color: #eef0ff;
+  color: var(--ink);
   background: none;
   border: 0;
   font: inherit;
   font-size: 14px;
-  padding: 11px 0;
+  padding: 12px 0;
+}
+.threadSearch input {
+  color: var(--rail-ink);
 }
 .threadSearch input::placeholder {
-  color: #979fbe;
+  color: var(--rail-muted);
 }
 .threadList {
   flex: 1;
   overflow: auto;
   min-height: 0;
+  margin: 0 -6px;
+  padding: 0 6px 16px;
   scrollbar-width: thin;
-  scrollbar-color: #797fa338 transparent;
-  padding-bottom: 12px;
+  scrollbar-color: var(--rail-line) transparent;
+  mask-image: linear-gradient(#000 calc(100% - 22px), transparent);
 }
 .threadGroup {
-  color: #929ab9;
-  font-size: 12px;
-  font-weight: 600;
-  margin: 21px 0 9px 10px;
+  color: var(--rail-muted);
+  font-size: 13px;
+  margin: 20px 0 6px 8px;
 }
 .threadRow {
-  border-radius: 11px;
+  position: relative;
+  border-radius: 8px;
   gap: 0;
-  margin-bottom: 3px;
   transition: background 0.18s;
 }
 .threadRow:hover,
 .threadRow:focus-within {
-  background: #ffffff08;
+  background: var(--rail-hover);
 }
 .threadRow.selected {
-  background: #888aff21;
-  box-shadow: inset 0 0 0 1px #a5aaff1a;
+  background: var(--rail-active);
 }
-.cinema .threadTitle {
+.cinema .chatRail .threadTitle {
   justify-content: flex-start;
   flex: 1;
   min-width: 0;
-  padding: 13px 6px 13px 11px;
+  padding: 10px 8px;
   font-size: 14px;
   font-weight: 400;
-  color: #cdd2ed;
-  gap: 10px;
-}
-.threadTitle svg {
-  color: #8c91b3;
-  width: 16px;
-  height: 16px;
+  color: var(--rail-soft);
+  gap: 12px;
 }
 .threadTitle span {
+  flex: 1;
+  text-align: left;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  line-height: 1.4;
+  line-height: 1.45;
 }
-.cinema .threadRow .threadTitle:hover,
-.cinema .selected .threadTitle {
-  color: white;
+.threadTitle time {
+  flex: none;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--rail-muted);
+}
+.cinema .chatRail .threadRow .threadTitle:hover:enabled,
+.cinema .chatRail .selected .threadTitle {
+  color: var(--rail-ink);
   background: none;
 }
-.selected .threadTitle svg {
-  color: #b4acff;
+.selected .threadTitle span {
+  font-weight: 600;
 }
-.cinema .threadMore {
-  padding: 7px;
-  margin-right: 5px;
-  opacity: 0.55;
+/* The menu takes the place of the time while a row is in use. */
+.cinema .chatRail .threadMore {
+  position: absolute;
+  right: 3px;
+  padding: 6px;
+  color: var(--rail-ink);
+  opacity: 0;
 }
-.threadRow:hover .threadMore,
-.threadRow .threadMore:focus-visible {
+.threadRow:is(:hover, :focus-within) time {
+  visibility: hidden;
+}
+.cinema .chatRail .threadRow:is(:hover, :focus-within) .threadMore {
   opacity: 1;
 }
+@media (hover: none) {
+  .threadTitle time {
+    visibility: hidden;
+  }
+  .cinema .chatRail .threadMore {
+    opacity: 0.8;
+  }
+}
+.cinema .chatRail .thumb {
+  color: var(--rail-ink);
+}
+.chatRail .scenePicker {
+  padding: 14px 6px 16px;
+}
 .railFoot {
-  padding: 16px 2px max(18px, env(safe-area-inset-bottom));
+  padding: 12px 4px max(16px, env(safe-area-inset-bottom)) 8px;
   gap: 4px;
-  border-top: 1px solid #a8b2ff1a;
+  border-top: 1px solid var(--rail-line);
   flex: none;
 }
-.railProfile {
+.cinema .railProfile {
   flex: 1;
   min-width: 0;
-  border-radius: 10px;
-}
-.railProfile:hover .profileDetails strong {
-  color: #c4c1ff;
-}
-.cinema .railFoot svg {
-  width: 17px;
+  border-radius: 8px;
+  color: var(--rail-muted);
 }
 .profileAvatar {
   display: grid;
@@ -173,9 +199,8 @@
   width: 36px;
   height: 36px;
   flex: none;
-  background: linear-gradient(130deg, #7674ed, #9a56c9);
-  border: 1px solid #ffffff36;
-  color: white;
+  background: var(--rail-active);
+  color: var(--rail-ink);
   font-size: 13px;
   font-weight: 600;
   border-radius: 50%;
@@ -184,10 +209,10 @@
   flex: 1;
   min-width: 0;
   display: grid;
-  gap: 3px;
-  color: #a9afcd;
+  gap: 1px;
+  color: var(--rail-muted);
   font-size: 12px;
-  line-height: 1.4;
+  line-height: 1.5;
 }
 .profileDetails > * {
   white-space: nowrap;
@@ -196,28 +221,27 @@
 }
 .profileDetails strong {
   font-size: 14px;
-  color: #f2f3ff;
+  font-weight: 600;
+  color: var(--rail-ink);
 }
 .railWarning {
-  color: #ffbeab;
+  color: var(--rail-ink);
   font-size: 13px;
   padding: 10px;
 }
 .emptyThreads {
-  margin: 24px 10px;
-  color: #9aa3c4;
-  font-size: 13px;
+  margin: 20px 8px;
+  color: var(--rail-muted);
+  font-size: 14px;
   line-height: 1.6;
 }
 .cinema .showRail {
   border: 0;
   padding: 8px;
 }
-.v5Only,
 .modelVersion {
   font-size: 12px;
   font-weight: 600;
-  color: #b6b8ee;
   padding: 6px 9px;
 }
 .modelVersion {
@@ -225,16 +249,15 @@
   margin-top: 10px;
 }
 .threadDialog {
-  background: #181b31;
-  color: #fafaff;
-  border: 1px solid #ffffff21;
-  border-radius: 19px;
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 12px;
   width: min(380px, 92vw);
   padding: 0 18px 18px;
 }
 .threadDialog::backdrop {
-  background: #050615a8;
-  backdrop-filter: blur(6px);
+  background: var(--shade);
 }
 .threadDialog .railHead {
   min-height: 58px;
@@ -248,13 +271,13 @@
 }
 .dialogTitle {
   overflow-wrap: anywhere;
-  color: #bfc4e3;
+  color: var(--muted);
   line-height: 1.6;
   padding: 0 4px 14px;
 }
 .threadDialog input {
   border-radius: 10px;
-  border: 1px solid #aba6ff;
+  border: 1px solid var(--line);
   padding: 10px;
 }
 .dialogButtons {
@@ -265,21 +288,20 @@
   padding: 10px 16px;
 }
 .threadDialog .danger {
-  color: #ffabb5;
+  color: var(--low);
 }
 .threadDialog .dialogButtons .danger {
-  background: #b5446133;
+  background: var(--raised);
 }
 .threadDialog .confirm {
-  background: #7662de;
-  color: white;
+  background: var(--accent);
+  color: var(--on-accent);
 }
 @media (max-width: 900px) {
   .railShade {
     position: absolute;
     inset: 0;
-    background: #040516a8;
-    backdrop-filter: blur(4px);
+    background: var(--shade);
     z-index: 3;
   }
   .chatRail {
@@ -287,8 +309,7 @@
     inset: 0 auto 0 0;
     z-index: 4;
     width: min(86%, 318px);
-    box-shadow: 20px 0 60px #0004;
-    animation: appear 0.18s ease-out;
+    box-shadow: 8px 0 30px #0003;
   }
 }
 @media (max-width: 670px) {
@@ -297,8 +318,5 @@
   }
   .cinema .rolePick {
     min-width: 0;
-  }
-  .v5Only {
-    padding: 4px;
   }
 }
