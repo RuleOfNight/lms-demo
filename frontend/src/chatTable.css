@@ -1,0 +1,192 @@
+.chatTable {
+  --stroke: #23316c1f;
+  --surface: #fff;
+  --head: #f2f5fc;
+  --ink: #243355;
+  --quiet: #5e6d8b;
+  --accent: #425dcb;
+  margin: 15px 0 6px;
+  border: 1px solid var(--stroke);
+  border-radius: 16px;
+  background: var(--surface);
+  color: var(--ink);
+  overflow: hidden;
+  font-size: 14px;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+  animation: appear 0.35s ease-out;
+}
+.cinema .chatTable {
+  --stroke: #b2bcff24;
+  --surface: #13162ad9;
+  --head: #a2aaff0d;
+  --ink: #edf0ff;
+  --quiet: #a8b0d0;
+  --accent: #b1bcff;
+  margin-left: 30px;
+  box-shadow: 0 8px 32px #05061226;
+}
+.chatTable summary {
+  background: linear-gradient(105deg, #628aff1c, #ae65ff0a);
+  padding: 12px 16px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+  gap: 10px;
+}
+.chatTable summary svg:first-child {
+  color: var(--accent);
+}
+.chatTable summary:hover,
+.chatTable tr:hover {
+  background-color: var(--head);
+}
+.chatTable[open] > summary svg:last-child {
+  transform: rotate(180deg);
+}
+.chatTable .rowCount {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--accent);
+  padding: 2px 9px;
+  border-radius: 20px;
+  background: #8d8dff1f;
+  white-space: nowrap;
+}
+.tableScroll {
+  overflow-x: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--stroke) transparent;
+}
+.tableScroll:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.chatTable table {
+  font-size: inherit;
+  line-height: inherit;
+}
+.chatTable :is(td, th) {
+  position: static;
+  width: auto;
+  text-align: left;
+  padding: 8px 16px;
+  font-weight: 500;
+  border-bottom: none;
+  border-top: 1px solid var(--stroke);
+  color: inherit;
+  white-space: nowrap;
+}
+.chatTable th {
+  font-size: 12px;
+  color: var(--quiet);
+  background: var(--head);
+  font-weight: 600;
+}
+.chatTable .ordinal {
+  width: 46px;
+  color: var(--quiet);
+  text-align: center;
+  font-size: 12px;
+  padding-right: 4px;
+}
+.chatTable .numeric {
+  text-align: right;
+}
+.chatTable td.numeric {
+  font-weight: 600;
+  color: var(--accent);
+}
+.chatTable .scoreValue {
+  display: inline-flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: flex-end;
+}
+.scoreValue span:last-child {
+  min-width: 4.6ch;
+}
+.scoreValue .meter {
+  width: clamp(60px, 9vw, 108px);
+  height: 5px;
+  border-radius: 8px;
+  background: #9199d432;
+  overflow: hidden;
+}
+.scoreValue .meter span {
+  display: block;
+  min-width: 0;
+  height: 100%;
+  background: linear-gradient(90deg, #7a87ff, #62c7e9);
+  border-radius: inherit;
+  transform-origin: left;
+  animation: fillScore 0.5s ease-out;
+}
+@keyframes fillScore {
+  from {
+    transform: scaleX(0);
+  }
+}
+.tablePages {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 7px 10px 7px 16px;
+  font-size: 12px;
+  color: var(--quiet);
+  border-top: 1px solid var(--stroke);
+}
+.tablePages span:first-child {
+  margin-right: auto;
+}
+.reply .tablePages button,
+.cinema .reply .tablePages button {
+  border: 1px solid var(--stroke);
+  margin: 0;
+  padding: 5px;
+  color: var(--accent);
+}
+.tablePages button:disabled {
+  opacity: 0.36;
+}
+.reply:has(.chatTable) {
+  width: 100%;
+  max-width: 100%;
+}
+@media (max-width: 670px) {
+  .cinema .chatTable {
+    margin-left: 0;
+  }
+  .chatTable {
+    font-size: 13px;
+    border-radius: 13px;
+  }
+  .chatTable summary {
+    padding: 10px;
+    gap: 6px;
+    font-size: 12px;
+  }
+  .chatTable .rowCount {
+    font-size: 11px;
+    padding: 2px 6px;
+  }
+  .chatTable :is(td, th) {
+    padding: 9px;
+  }
+  .chatTable .ordinal {
+    width: 28px;
+    padding-right: 0;
+    font-size: 11px;
+  }
+  .scoreValue .meter {
+    display: none;
+  }
+  .chatTable th {
+    white-space: normal;
+    min-width: 76px;
+    overflow-wrap: normal;
+  }
+  .chatTable th.ordinal {
+    min-width: 28px;
+  }
+}

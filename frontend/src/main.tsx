@@ -41,6 +41,7 @@ import json from "highlight.js/lib/languages/json";
 import "highlight.js/styles/github.css";
 import "./style.css";
 import { Conversation, readChat, type Turn } from "./Chat";
+import type { TableData } from "./ChatTable";
 import "./cinema.css";
 hljs.registerLanguage("sql", sql);
 hljs.registerLanguage("json", json);
@@ -332,13 +333,15 @@ function App() {
     }
     function respond(reply: string, failed = false, data?: Result) {
       const id = ++turnId.current;
-      const steps = (data?.stages || []).flatMap((item, i) =>
-        item.status === "ok" ? [stages[i]] : [],
-      );
+      const query = data?.stages?.[4]?.output;
+      const summary =
+        data?.rows && query
+          ? describeResult(data.rows, query, !!data.routing?.contextual)
+          : undefined;
       play(!failed && !matchMedia("(prefers-reduced-motion: reduce)").matches);
       setTurns((previous) => [
         ...previous.slice(-29),
-        { id, question: s, reply, failed, steps, ms: data?.ms },
+        { id, question: s, reply, failed, ms: data?.ms, ...summary },
       ]);
     }
     try {
@@ -451,6 +454,128 @@ function App() {
               : { maximumFractionDigits: 3 },
           )
         : labels[x] || x;
+  function describeResult(
+    items: Row[],
+    query: {
+      operation: string;
+      metric?: string;
+      subject?: string;
+      dataset: string;
+      class_name?: string;
+      period: string;
+      scope: string;
+      order_by?: { field: string; direction?: string }[];
+      group_by?: string[];
+      filters?: unknown;
+    },
+    contextual: boolean,
+  ): { activity: string; operation: string; table?: TableData } {
+    const fields = Object.keys(items[0] || {});
+    const single = fields.length === 1 && fields[0] === "value";
+    const room =
+      query.class_name || (u?.classes.length === 1 ? u.classes[0] : null);
+    const scope = room
+      ? "Lớp " + room
+      : query.scope === "my_school"
+        ? "Toàn trường"
+        : "Các lớp phụ trách";
+    const [year, term] = query.period.split("-");
+    const period = term
+      ? `Học kỳ ${term} · ${year}–${+year + 1}`
+      : "Học kỳ này";
+    const metric = (key: string) => (key === "value" ? query.metric : key);
+    const heading = (key: string) => {
+      if (key === "subject_average")
+        return query.subject ? "Điểm " + labels[query.subject] : "Điểm";
+      return labels[key] || catalog[query.dataset]?.[key]?.description || key;
+    };
+    const aggregate = () => {
+      if (!query.metric) return labels[query.operation];
+      if (query.metric === "subject_average" && query.operation === "avg")
+        return (
+          "Điểm trung bình" + (query.subject ? " " + labels[query.subject] : "")
+        );
+      const name = heading(query.metric);
+      return (
+        labels[query.operation] +
+        " " +
+        name.charAt(0).toLowerCase() +
+        name.slice(1)
+      );
+    };
+    const source =
+      (
+        {
+          student_performance: "kết quả học tập",
+          student_behavior: "điểm văn minh",
+          student_attendance: "dữ liệu chuyên cần",
+          teacher_feedback: "nhận xét của giáo viên",
+        } as Record<string, string>
+      )[query.dataset] || "dữ liệu";
+    const topic = query.subject
+      ? "điểm " + labels[query.subject]
+      : fields.includes("overall_average") || query.metric === "overall_average"
+        ? "điểm trung bình chung"
+        : source;
+    const activity = contextual
+      ? items.length === 1 && items[0].student_name
+        ? `Mình đã tra cứu ${topic} của ${items[0].student_name}.`
+        : `Mình đã tra lại ${topic} theo yêu cầu trước.`
+      : `Mình đã tra cứu ${topic} của ${scope.charAt(0).toLowerCase() + scope.slice(1)}.`;
+    const sort = query.order_by?.[0];
+    const group = query.group_by
+      ?.map((key) => heading(key).toLowerCase())
+      .join(", ");
+    let operation =
+      (
+        {
+          count: "Đếm học sinh",
+          grouped_count: "Đếm học sinh",
+          avg: "Tính trung bình",
+          sum: "Tính tổng",
+          min: "Tìm giá trị nhỏ nhất",
+          max: "Tìm giá trị lớn nhất",
+        } as Record<string, string>
+      )[query.operation] ||
+      (query.filters ? "Lọc theo điều kiện" : "Tra cứu theo học sinh");
+    if (group) operation += " theo " + group;
+    if (sort) {
+      const by = sort.field === "value" ? aggregate() : heading(sort.field);
+      operation = `Sắp xếp ${by.charAt(0).toLowerCase() + by.slice(1)} ${sort.direction === "desc" ? "giảm dần" : "tăng dần"}`;
+    }
+    if (!items.length) return { activity, operation };
+    const columns = fields.map((key) => ({
+      name: key === "value" ? (single ? "Kết quả" : aggregate()) : heading(key),
+      numeric: !["student_name", "class_name", "subject"].includes(key),
+    }));
+    if (single) columns.unshift({ name: "Chỉ số", numeric: false });
+    return {
+      activity,
+      operation,
+      table: {
+        title: scope + " · " + period,
+        columns,
+        rows: items.map((row) => {
+          const cells = fields.map((key) => {
+            const value = row[key];
+            const field = metric(key);
+            const max =
+              field === "behavior_score"
+                ? 100
+                : field === "subject_average" || field === "overall_average"
+                  ? 10
+                  : 0;
+            const percent =
+              typeof value === "number" && max && query.operation !== "sum"
+                ? Math.min(100, Math.max(0, (value / max) * 100))
+                : undefined;
+            return { text: format(value, field), percent };
+          });
+          return single ? [{ text: aggregate() }, ...cells] : cells;
+        }),
+      },
+    };
+  }
   function switchView(showLab: boolean) {
     finish();
     setLab(showLab);

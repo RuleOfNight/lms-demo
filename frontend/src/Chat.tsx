@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState, useLayoutEffect, memo } from "react";
+import { ChatTable, type TableData } from "./ChatTable";
 import {
   Check,
   Copy,
-  ChevronDown,
+  Clock3,
+  Database,
   Sparkles,
   Table2,
   ArrowDown,
@@ -15,7 +17,9 @@ export type Turn = {
   reply: string;
   failed?: boolean;
   ms?: number;
-  steps: string[];
+  activity?: string;
+  operation?: string;
+  table?: TableData;
 };
 export const phases = [
   "Đang đọc câu hỏi",
@@ -172,28 +176,22 @@ function CopyAnswer({ value }: { value: string }) {
 }
 
 function Progress({ turn }: { turn: Turn }) {
-  if (!turn.steps.length || turn.ms == null) return null;
+  if (!turn.activity || turn.ms == null) return null;
+  const time =
+    turn.ms >= 1000
+      ? (turn.ms / 1000).toLocaleString("vi-VN", { maximumFractionDigits: 1 }) +
+        " giây"
+      : Math.max(1, Math.round(turn.ms)) + " ms";
   return (
-    <details className="chatProgress">
-      <summary>
-        <Workflow />
-        Đã xử lý trong{" "}
-        {turn.ms >= 1000
-          ? (turn.ms / 1000).toLocaleString("vi-VN", {
-              maximumFractionDigits: 1,
-            }) + " giây"
-          : Math.max(1, Math.round(turn.ms)) + " ms"}{" "}
-        <ChevronDown />
-      </summary>
-      <div>
-        {turn.steps.map((step) => (
-          <span key={step}>
-            <Check />
-            {step}
-          </span>
-        ))}
+    <div className="chatProgress">
+      <div className="duration">
+        <Clock3 /> Đã xử lý trong {time}
       </div>
-    </details>
+      <div className="activity">{turn.activity}</div>
+      <div className="operation">
+        <Database /> {turn.operation}
+      </div>
+    </div>
   );
 }
 
@@ -257,8 +255,19 @@ export function Conversation({
   }, [pending, last]);
   useLayoutEffect(() => {
     const el = log.current;
-    if (el && pinned.current) el.scrollTop = el.scrollHeight;
-  }, [turns, pending, visible, playing, focus]);
+    if (!el || !pinned.current) return;
+    // A large result should reveal the answer and first rows, not jump past the text.
+    const answer =
+      !pending && !playing && last?.table
+        ? el.querySelector(".exchange:last-child .reply")
+        : null;
+    el.scrollTop = answer
+      ? el.scrollTop +
+        answer.getBoundingClientRect().top -
+        el.getBoundingClientRect().top -
+        24
+      : el.scrollHeight;
+  }, [turns, pending, visible, playing, focus, stage]);
   return (
     <div className="chatViewport">
       <div
@@ -318,12 +327,13 @@ export function Conversation({
                     turn.reply
                   )}
                 </div>
+                {!typing && turn.table && <ChatTable data={turn.table} />}
                 {!typing && !turn.failed && (
                   <div className="answerActions">
                     <CopyAnswer value={turn.reply} />
                     {showRows && turn === last && (
                       <button onClick={showRows}>
-                        <Table2 /> Xem bảng dữ liệu
+                        <Table2 /> Mở trong bảng điều khiển
                       </button>
                     )}
                   </div>
@@ -344,7 +354,6 @@ export function Conversation({
                   <b />
                   <b />
                 </span>
-                <small>{phases[stage - 1] || "Đang gửi câu hỏi"}</small>
               </div>
               <svg className="signal" viewBox="0 0 460 60" aria-hidden="true">
                 <defs>
@@ -366,6 +375,19 @@ export function Conversation({
                   />
                 ))}
               </svg>
+            </div>
+            <div className="chatProgress liveProgress" role="status">
+              <div className="activity">
+                {stage >= 12
+                  ? "Mình đã tra xong dữ liệu bạn được phép xem."
+                  : stage >= 8
+                    ? "Mình đang tra cứu dữ liệu trong phạm vi bạn được xem."
+                    : "Mình đang xác định dữ liệu cần tra cứu cho câu hỏi này."}
+              </div>
+              <div className="operation" key={stage}>
+                <Workflow />
+                {phases[stage - 1] || "Đang gửi câu hỏi"}
+              </div>
             </div>
           </div>
         )}

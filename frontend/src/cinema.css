@@ -67,36 +67,78 @@
   white-space: pre-wrap;
 }
 .chatProgress {
-  margin: 4px 0 9px;
-}
-.chatProgress summary {
-  font-size: 12px;
-  width: fit-content;
-  gap: 6px;
-  border-radius: 8px;
-}
-.chatProgress summary svg {
-  width: 14px;
-}
-.chatProgress > div {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
-  gap: 6px;
-  font-size: 12px;
-  padding: 12px 0;
+  position: relative;
+  padding: 0 0 0 23px;
+  margin: 8px 0 17px;
+  font-size: 13px;
+  line-height: 1.55;
   color: var(--muted);
 }
-.chatProgress span {
-  display: flex;
-  align-items: center;
-  gap: 7px;
+.chatProgress::before {
+  content: "";
+  position: absolute;
+  top: 20px;
+  left: 7px;
+  bottom: 20px;
+  width: 1px;
+  background: linear-gradient(#7896ff70, #ae8aff70);
 }
-.chatProgress span svg {
-  width: 14px;
-  color: #3ac098;
+.chatProgress > div {
+  position: relative;
+  animation: appear 0.28s ease-out backwards;
 }
-.chatProgress[open] > summary svg:last-child {
-  transform: rotate(180deg);
+.chatProgress svg {
+  position: absolute;
+  left: -23px;
+  top: 3px;
+  width: 15px;
+  height: 15px;
+  color: var(--blue);
+}
+.chatProgress .duration {
+  font-variant-numeric: tabular-nums;
+}
+.chatProgress .activity {
+  margin: 6px 0;
+  color: #394b69;
+  font-size: 14px;
+  animation-delay: 0.06s;
+}
+.cinema .chatProgress .activity {
+  color: #ccd1e7;
+  font-size: 15px;
+}
+.chatProgress .operation {
+  animation-delay: 0.12s;
+}
+.cinema .chatProgress .operation svg {
+  color: #72c4ec;
+}
+.chatProgress .activity:before {
+  position: absolute;
+  content: "";
+  left: -18px;
+  top: 0.58em;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #a18dff;
+  box-shadow: 0 0 8px #ab81ff73;
+}
+.liveProgress .activity {
+  margin-top: 0;
+}
+.liveProgress::before {
+  top: 10px;
+}
+.cinema .liveProgress {
+  margin-left: 10px;
+}
+.liveProgress .operation {
+  padding-right: 4px;
+}
+.liveProgress .operation svg {
+  animation: pulse 1s ease-in-out alternate infinite;
 }
 .toBottom {
   position: absolute;
@@ -619,7 +661,7 @@
   height: 20px;
 }
 .cinema .chatProgress {
-  margin: 4px 0 12px 30px;
+  margin: 8px 0 17px 30px;
 }
 .cinema .answerText,
 .cinema .answerActions {
