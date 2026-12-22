@@ -15,7 +15,7 @@ import httpx
 from backend.storage.db import DB, subjects
 from benchmarks import stress
 
-MODES = ["baseline", "hybrid", "optimized"]
+MODES = ["optimized"]
 
 
 def suite(path=DB):
@@ -265,7 +265,8 @@ def run(path, url, modes=MODES):
                 )
                 elapsed = round((time.perf_counter() - start) * 1000, 2)
                 d = response.json()
-                assert d["mode"] == mode
+                assert d.get("mode", mode) == mode
+                steps = d.get("stages")
                 return dict(
                     i=i,
                     user=user,
@@ -278,12 +279,12 @@ def run(path, url, modes=MODES):
                     status=response.status_code,
                     rows=d.get("rows"),
                     error=d.get("error"),
-                    route=d["routing"],
+                    route=d.get("routing"),
                     usage=d.get("usage"),
-                    cost=d["cost"],
+                    cost=d.get("cost"),
                     ms=elapsed,
-                    query=d["stages"][4].get("output"),
-                    call=d["stages"][3].get("output"),
+                    query=steps[4].get("output") if steps else None,
+                    call=steps[3].get("output") if steps else None,
                 )
 
             order = modes[i % len(modes) :] + modes[: i % len(modes)]
@@ -292,4 +293,6 @@ def run(path, url, modes=MODES):
 
 
 if __name__ == "__main__":
-    run(Path(sys.argv[1]), sys.argv[2], sys.argv[3:] or MODES)
+    if sys.argv[3:] and sys.argv[3:] != MODES:
+        raise SystemExit("Only optimized is supported.")
+    run(Path(sys.argv[1]), sys.argv[2])

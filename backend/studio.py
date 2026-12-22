@@ -23,7 +23,7 @@ lock = RLock()
 
 def admin(user: str):
     if user != "admin":
-        raise HTTPException(403, "Chỉ quản trị trường được duyệt mapping.")
+        raise HTTPException(403, "Chỉ Admin được dùng bảng điều khiển và debug.")
 
 
 router = APIRouter(prefix="/api/studio", dependencies=[Depends(admin)])
@@ -232,7 +232,7 @@ def context(user):
         )
 
 
-def route(prompt, user, tools, retrieve, mode):
+def route(prompt, user, tools, retrieve):
     text = " " + normalize(prompt) + " "
     hits = []
     with lock:
@@ -257,7 +257,7 @@ def route(prompt, user, tools, retrieve, mode):
         )
         scope = cross.intent(prompt, user, allowed[0].removeprefix("query_"))
         return dict(
-            retrieved=list(tools) if mode == "baseline" else allowed,
+            retrieved=allowed,
             method="V5 · " + " + ".join(scope["sources"]),
             matched=allowed,
             coverage=scope,

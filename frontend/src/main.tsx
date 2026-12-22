@@ -3,6 +3,7 @@ import { useCallback, useState, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import {
   Layers,
+  PanelLeft,
   Database,
   Play,
   ArrowUp,
@@ -33,6 +34,8 @@ import {
   RotateCcw,
   ArrowDownUp,
   UserRound,
+  Sun,
+  Moon,
   Lightbulb,
 } from "lucide-react";
 import hljs from "highlight.js/lib/core";
@@ -40,9 +43,20 @@ import sql from "highlight.js/lib/languages/sql";
 import json from "highlight.js/lib/languages/json";
 import "highlight.js/styles/github.css";
 import "./style.css";
-import { Conversation, readChat, type Turn } from "./Chat";
+import { Conversation, readChat } from "./Chat";
 import type { TableData } from "./ChatTable";
 import "./cinema.css";
+import { Sidebar } from "./Sidebar";
+import "./theme.css";
+import {
+  loadThreads,
+  saveThread,
+  deleteThread,
+  newThreadId,
+  rememberOpen,
+  lastOpen,
+  type Thread,
+} from "./threads";
 hljs.registerLanguage("sql", sql);
 hljs.registerLanguage("json", json);
 const stages = [
@@ -164,8 +178,22 @@ function Routing({ route, mock }: { route: Route; mock: boolean }) {
     </section>
   );
 }
+type DisplayQuery = {
+  operation: string;
+  metric?: string;
+  subject?: string;
+  dataset: string;
+  class_name?: string;
+  period: string;
+  scope: string;
+  order_by?: { field: string; direction?: string }[];
+  group_by?: string[];
+  filters?: unknown;
+};
 type Result = {
   context?: string;
+  contextual?: boolean;
+  display?: DisplayQuery;
   answer?: string;
   routing?: Route;
   error?: string;
@@ -208,37 +236,66 @@ function Code({ data, sql = false }: { data: unknown; sql?: boolean }) {
     </div>
   );
 }
-const strategies = {
-  baseline: ["Baseline", "Gửi toàn bộ công cụ được phép."],
-  hybrid: ["Hybrid", "Lọc công cụ bằng từ khóa và TF-IDF."],
-  optimized: [
-    "Optimized V5",
-    "Lọc theo ngữ cảnh, dùng DSL gọn, quy tắc và bộ nhớ đệm.",
-  ],
-};
-type Strategy = keyof typeof strategies;
-const modes = Object.keys(strategies) as Strategy[];
+type ChatThread = Thread<Result>;
+const narrow = matchMedia("(max-width: 900px)");
 function App() {
-  const [studio, open] = useState(location.hash === "#studio");
+  const [light, setLight] = useState(() => {
+    try {
+      return localStorage.getItem("lms.theme") === "light";
+    } catch {
+      return false;
+    }
+  });
+  const themeLabel = light
+    ? "Chuyển sang giao diện tối"
+    : "Chuyển sang giao diện sáng";
+  const themeButton = (
+    <button
+      className="themeToggle"
+      type="button"
+      aria-label={themeLabel}
+      title={themeLabel}
+      onClick={() => {
+        setLight(!light);
+        try {
+          localStorage.setItem("lms.theme", light ? "dark" : "light");
+        } catch {
+          // Theme still works when storage is disabled.
+        }
+      }}
+    >
+      {light ? <Moon /> : <Sun />}
+    </button>
+  );
+  const [studio, open] = useState(false);
   const [trial, test] = useState(
     new URLSearchParams(location.search).get("demo") || "",
   );
   const [catalog, setCatalog] = useState<
     Record<string, Record<string, { description: string }>>
   >({});
-  const [strategy, changeStrategy] = useState<Strategy>("optimized");
-  const [history, save] = useState<Partial<Record<Strategy, Result>>>({});
-  const [turns, setTurns] = useState<Turn[]>([]);
-  const [context, setContext] = useState<{ token: string; label: string }>();
+  const [threads, setThreads] = useState<ChatThread[]>([]);
+  const [activeId, setActiveId] = useState<string>();
+  const [storageError, setStorageError] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [mobile, setMobile] = useState(narrow.matches);
+  const [rail, setRail] = useState(!narrow.matches);
+  const closeRail = useCallback(() => setRail(false), []);
+  useEffect(() => {
+    const change = () => {
+      setMobile(narrow.matches);
+      setRail(!narrow.matches);
+    };
+    narrow.addEventListener("change", change);
+    return () => narrow.removeEventListener("change", change);
+  }, []);
   const [lab, setLab] = useState(false);
   const [playing, play] = useState(false);
   const [stage, setStage] = useState(0);
   const finish = useCallback(() => play(false), []);
   const controller = useRef<AbortController | null>(null);
-  const turnId = useRef(0);
   const examplesDialog = useRef<HTMLDialogElement>(null);
   const [pending, setPending] = useState("");
-  const lastQuestion = turns.at(-1)?.question;
   const input = useRef<HTMLTextAreaElement>(null);
   const results = useRef<HTMLElement>(null);
 
@@ -253,23 +310,100 @@ function App() {
     [busy, wait] = useState(false),
     [error, warn] = useState(""),
     [tab, view] = useState(0);
-  const focus = !lab && !manual && !studio;
-  const welcome = !pending && turns.length === 0;
   const u = users.find((x) => x.id === id);
+  const admin = u?.id === "admin";
+  const focus = !admin || (!lab && !manual && !studio);
+  const owner = JSON.stringify([id, u?.school, u?.classes, u?.permissions]);
+  const mine = threads.filter((t) => t.owner === owner);
+  const active = mine.find((t) => t.id === activeId);
+  const turns = active?.turns ?? [];
+  const context = active?.context;
+  const lastQuestion = turns.at(-1)?.question;
+  const welcome = !pending && turns.length === 0;
   const clear = () => {
     set(undefined);
     warn("");
     view(0);
   };
-  function resetChat() {
+  function saveRecord(thread: ChatThread) {
+    setThreads((list) =>
+      [thread, ...list.filter((t) => t.id !== thread.id)].sort(
+        (a, b) => b.updated - a.updated,
+      ),
+    );
+    saveThread(thread).catch(() =>
+      setStorageError("Không lưu được. Hãy kiểm tra dung lượng trình duyệt."),
+    );
+  }
+  function selectThread(thread?: ChatThread) {
     finish();
     clear();
-    setContext(undefined);
-    setTurns([]);
+    setActiveId(thread?.id);
+    rememberOpen(owner, thread?.id || "");
+    if (mobile) closeRail();
     setPrompt("");
-    edit("");
-    save({});
+    if (thread) {
+      setProvider(thread.provider);
+      set(thread.result);
+      warn(thread.result?.error || "");
+    }
+    const q = thread?.result?.stages?.[4]?.output;
+    edit(q && !thread?.result?.routing?.contextual ? pretty(q) : "");
+    input.current?.focus({ preventScroll: true });
   }
+  function resetChat() {
+    selectThread();
+  }
+  function changeRole(user: string) {
+    resetChat();
+    setLoading(true);
+    setLab(false);
+    mode(false);
+    open(false);
+    choose(user);
+  }
+  function forget(thread: ChatThread) {
+    fetch("/api/conversations/" + thread.id + "/context?user=" + id, {
+      method: "DELETE",
+    })
+      .then((r) => {
+        if (!r.ok) throw new Error();
+      })
+      .catch(() => setStorageError("Không thể xóa ngữ cảnh trên máy chủ."));
+  }
+  async function removeThread(thread: ChatThread) {
+    try {
+      await deleteThread(thread.id);
+      forget(thread);
+      setThreads((list) => list.filter((t) => t.id !== thread.id));
+      if (activeId === thread.id) resetChat();
+    } catch {
+      setStorageError("Không xóa được cuộc trò chuyện.");
+    }
+  }
+  useEffect(() => {
+    if (!u || studio) return;
+    let live = true;
+    setLoading(true);
+    setStorageError("");
+    loadThreads(owner)
+      .then((list: ChatThread[]) => {
+        if (!live) return;
+        setThreads(list.sort((a, b) => b.updated - a.updated));
+        const previous = list.find((t) => t.id === lastOpen(owner));
+        if (previous && !trial) selectThread(previous);
+      })
+      .catch(() => {
+        if (live)
+          setStorageError("Không đọc được lịch sử trên trình duyệt này.");
+      })
+      .finally(() => {
+        if (live) setLoading(false);
+      });
+    return () => {
+      live = false;
+    };
+  }, [owner, studio]);
   function pick([s, q]: Sample) {
     finish();
     clear();
@@ -305,7 +439,7 @@ function App() {
         const sample =
           list.find((x) => x[1].dataset === trial) || list[1] || list[0];
         if (trial || manual) pick(sample);
-        else edit(pretty(sample[1]));
+        else if (admin) edit((current) => current || pretty(sample[1]));
         if (trial) test("");
         if (provider === "mock" && trial) run("natural", sample[0]);
       })
@@ -326,23 +460,40 @@ function App() {
     const abort = new AbortController();
     controller.current = abort;
     setStage(0);
+    const threadId = active?.id ?? newThreadId();
+    let nextContext = context;
     if (chat) {
-      if (s !== lastQuestion) save({});
       setPending(s);
       setPrompt("");
     }
     function respond(reply: string, failed = false, data?: Result) {
-      const id = ++turnId.current;
-      const query = data?.stages?.[4]?.output;
+      const turnId = (turns.at(-1)?.id ?? 0) + 1;
+      const query = data?.display ?? data?.stages?.[4]?.output;
       const summary =
         data?.rows && query
-          ? describeResult(data.rows, query, !!data.routing?.contextual)
+          ? describeResult(
+              data.rows,
+              query,
+              !!(data.contextual || data.routing?.contextual),
+            )
           : undefined;
       play(!failed && !matchMedia("(prefers-reduced-motion: reduce)").matches);
-      setTurns((previous) => [
-        ...previous.slice(-29),
-        { id, question: s, reply, failed, ms: data?.ms, ...summary },
-      ]);
+      const record: ChatThread = {
+        id: threadId,
+        owner,
+        provider: model,
+        title: active?.title || s.trim().replace(/\s+/g, " ").slice(0, 120),
+        updated: Date.now(),
+        result: admin ? data : undefined,
+        context: nextContext,
+        turns: [
+          ...turns,
+          { id: turnId, question: s, reply, failed, ms: data?.ms, ...summary },
+        ],
+      };
+      setActiveId(threadId);
+      rememberOpen(owner, threadId);
+      saveRecord(record);
     }
     try {
       const r = await fetch(
@@ -356,7 +507,8 @@ function App() {
               ? JSON.stringify({
                   prompt: s,
                   provider: model,
-                  mode: strategy,
+                  mode: "optimized",
+                  thread: threadId,
                   context: context?.token,
                 })
               : source,
@@ -393,19 +545,18 @@ function App() {
           : success
             ? "Thống kê vừa hỏi"
             : context?.label || "";
-        setContext(data.context ? { token: data.context, label } : undefined);
+        nextContext = data.context ? { token: data.context, label } : undefined;
       }
       set(data);
-      if (action === "natural" && data.stages)
-        save((previous) => ({ ...previous, [strategy]: data }));
       if (!success) {
         const message = data.error || data.detail || "Yêu cầu không hợp lệ.";
         warn(message);
-        if (chat) respond(message, true);
+        if (chat) respond(message, true, data);
       } else if (action === "compile") view(2);
       else if (action === "validate") view(1);
       else if (chat) {
-        edit(data.routing?.contextual ? "" : pretty(data.stages?.[4].output));
+        if (admin)
+          edit(data.routing?.contextual ? "" : pretty(data.stages?.[4].output));
         respond(
           data.answer ||
             "Mình chưa nhận được câu trả lời. Bạn có thể xem dữ liệu trong bảng bên dưới.",
@@ -456,18 +607,7 @@ function App() {
         : labels[x] || x;
   function describeResult(
     items: Row[],
-    query: {
-      operation: string;
-      metric?: string;
-      subject?: string;
-      dataset: string;
-      class_name?: string;
-      period: string;
-      scope: string;
-      order_by?: { field: string; direction?: string }[];
-      group_by?: string[];
-      filters?: unknown;
-    },
+    query: DisplayQuery,
     contextual: boolean,
   ): { activity: string; operation: string; table?: TableData } {
     const fields = Object.keys(items[0] || {});
@@ -588,768 +728,717 @@ function App() {
     examplesDialog.current?.close();
     input.current?.focus();
   }
+  const roleSelect = (
+    <select
+      aria-label="Người dùng thử nghiệm"
+      disabled={busy}
+      value={id}
+      onChange={(e) => changeRole(e.target.value)}
+    >
+      {users.map((x) => (
+        <option key={x.id} value={x.id}>
+          {x.role}
+        </option>
+      ))}
+    </select>
+  );
   return (
-    <div className={focus ? "cinema" : ""}>
-      {focus ? (
-        <header className="cinemaHeader">
-          <div className="wordmark">
-            <Sparkles />
-            LMS AI
-          </div>
-          <label className="rolePick">
-            {u?.role}
-            <ChevronDown />
-            <select
-              aria-label="Người dùng thử nghiệm"
+    <div
+      data-theme={light ? "light" : "dark"}
+      className={focus ? "cinema" + (rail ? " withRail" : "") : "dashboard"}
+    >
+      {focus && rail && (
+        <Sidebar
+          key={owner}
+          role={u?.role}
+          school={u?.school}
+          roleSelect={roleSelect}
+          themeButton={themeButton}
+          threads={mine}
+          active={activeId}
+          busy={busy || loading}
+          close={closeRail}
+          select={selectThread}
+          rename={(thread, title) => saveRecord({ ...thread, title })}
+          remove={removeThread}
+          warning={storageError}
+        />
+      )}
+      <div className={focus ? "chatPane" : ""} inert={focus && rail && mobile}>
+        {focus ? (
+          <header className="cinemaHeader">
+            {!rail && (
+              <button
+                className="showRail"
+                title="Mở lịch sử chat"
+                aria-label="Mở lịch sử chat"
+                onClick={() => setRail(true)}
+              >
+                <PanelLeft />
+              </button>
+            )}
+            <div className="wordmark">
+              <Sparkles />
+              LMS AI
+            </div>
+            {!rail && (
+              <label className="rolePick">
+                {u?.role}
+                <ChevronDown />
+                {roleSelect}
+              </label>
+            )}
+            <span className="spacer" />
+            {!rail && themeButton}
+            {admin && (
+              <button
+                className="openLab"
+                title="Bảng điều khiển"
+                aria-label="Bảng điều khiển"
+                onClick={() => switchView(true)}
+              >
+                <LayoutDashboard />
+                <span>Bảng điều khiển</span>
+              </button>
+            )}
+            {!rail && (
+              <button
+                className="newChat"
+                disabled={busy}
+                title="Cuộc trò chuyện mới"
+                aria-label="Cuộc trò chuyện mới"
+                onClick={() => {
+                  resetChat();
+                  input.current?.focus();
+                }}
+              >
+                <MessageSquarePlus />
+              </button>
+            )}
+          </header>
+        ) : (
+          <header>
+            <b className="logo">
+              <Layers />
+            </b>
+            <strong>LMS AI</strong>
+            <span className="divider" />
+            {!studio && (
+              <button className="backChat" onClick={() => switchView(false)}>
+                <Sparkles /> Mở chat
+              </button>
+            )}
+            <span className="spacer" />
+            {themeButton}
+            <button
+              className="active"
               disabled={busy}
-              value={id}
-              onChange={(e) => {
+              onClick={() => {
                 resetChat();
-                choose(e.target.value);
+                open(!studio);
+                if (studio)
+                  fetch("/api/demo/users")
+                    .then((r) => r.json())
+                    .then(setUsers);
               }}
             >
-              {users.map((x) => (
-                <option key={x.id} value={x.id}>
-                  {x.role}
-                </option>
-              ))}
-            </select>
-          </label>
-          <span className="spacer" />
-          <button
-            className="openLab"
-            title="Bảng điều khiển"
-            aria-label="Bảng điều khiển"
-            onClick={() => switchView(true)}
-          >
-            <LayoutDashboard />
-            <span>Bảng điều khiển</span>
-          </button>
-          <button
-            className="newChat"
-            disabled={busy}
-            title="Cuộc trò chuyện mới"
-            aria-label="Cuộc trò chuyện mới"
-            onClick={() => {
-              resetChat();
-              input.current?.focus();
-            }}
-          >
-            <MessageSquarePlus />
-          </button>
-        </header>
-      ) : (
-        <header>
-          <b className="logo">
-            <Layers />
-          </b>
-          <strong>LMS AI</strong>
-          <span className="divider" />
-          {!studio && (
-            <button className="backChat" onClick={() => switchView(false)}>
-              <Sparkles /> Mở chat
+              <Database />
+              {studio ? "Về truy vấn" : "Dataset V5"}
             </button>
-          )}
-          <span className="spacer" />
-          <button
-            className="active"
-            disabled={busy}
-            onClick={() => {
-              resetChat();
-              open(!studio);
-              if (studio)
-                fetch("/api/demo/users")
-                  .then((r) => r.json())
-                  .then(setUsers);
-            }}
-          >
-            <Database />
-            {studio ? "Về truy vấn" : "Dataset V5"}
-          </button>
-          <small className="demoInfo">
-            <i /> Dữ liệu mô phỏng
-          </small>
-          <span className="divider" />
-          <Database /> SQLite
-        </header>
-      )}
-      {studio ? (
-        <Studio
-          demo={async (user, d) => {
-            const list = await fetch("/api/demo/users").then((r) => r.json());
-            setUsers(list);
-            choose(user);
-            test(d);
-            mode(false);
+            <small className="demoInfo">
+              <i /> Dữ liệu mô phỏng
+            </small>
+            <span className="divider" />
+            <Database /> SQLite
+          </header>
+        )}
+        {studio && admin ? (
+          <Studio
+            user={id}
+            demo={async (user, d) => {
+              const list = await fetch("/api/demo/users").then((r) => r.json());
+              setUsers(list);
+              choose(user);
+              test(d);
+              mode(false);
 
-            setLab(false);
-            open(false);
-          }}
-        />
-      ) : (
-        <main>
-          <aside>
-            <section>
-              <h3>
-                <UserRound />
-                Ngữ cảnh truy cập
-              </h3>
-              <label>Người dùng thử nghiệm</label>
-              <select
-                disabled={busy}
-                value={id}
-                onChange={(e) => {
-                  resetChat();
-                  choose(e.target.value);
-                }}
-              >
-                {users.map((x) => (
-                  <option key={x.id} value={x.id}>
-                    {x.role}
-                  </option>
-                ))}
-              </select>
-              <p>
-                <School />
-                {u?.school}
-              </p>
-              <p>
-                <BookOpen />
-                Lớp {u?.classes.join(", ")}
-              </p>
-              <details>
-                <summary>
-                  <ShieldCheck />
-                  Quyền truy cập ({u?.permissions.length})<ChevronRight />
-                </summary>
-                {u?.permissions.map((x) => (
-                  <code key={x}>{x}</code>
-                ))}
-              </details>
-              <label>Nhà cung cấp mô hình</label>
-              <select
-                value={provider}
-                disabled={manual || busy}
-                onChange={(e) => {
-                  resetChat();
-                  setProvider(e.target.value);
-                }}
-              >
-                <option value="mock">Ngoại tuyến · Câu mẫu và hỏi tiếp</option>
-                <option value="openai">AI · Hỏi tự do (API)</option>
-                <option value="ollama">Ollama · Cục bộ</option>
-              </select>
-            </section>
-            <section className="samples">
-              <h3>
-                <Lightbulb />
-                Câu hỏi mẫu <em>{samples.length}</em>
-              </h3>
-              <div>
-                {samples.map((x, i) => (
-                  <button
-                    disabled={busy}
-                    className={prompt === x[0] ? "active" : ""}
-                    key={i}
-                    onClick={() => pick(x)}
-                  >
-                    <small>{String(i + 1).padStart(2, "0")}</small>
-                    {x[0]}
-                  </button>
-                ))}
-              </div>
-            </section>
-          </aside>
-          <article>
-            <section className={"editor" + (welcome ? " welcome" : "")}>
-              <nav>
-                {["Trò chuyện", "JSON thủ công"].map((x, i) => (
-                  <button
-                    disabled={busy}
-                    key={x}
-                    className={manual === !!i ? "on" : ""}
-                    onClick={() => {
-                      if (manual === !!i) return;
-                      finish();
-                      mode(!!i);
-                      clear();
-                      if (!i && history[strategy]) {
-                        set(history[strategy]);
-                        warn(history[strategy]?.error || "");
-                      }
-                    }}
-                  >
-                    {i ? <Braces /> : <MessageSquareText />}
-                    {x}
-                  </button>
-                ))}
-                {!manual && (
-                  <button
-                    className="newChat"
-                    title="Cuộc trò chuyện mới"
-                    aria-label="Cuộc trò chuyện mới"
-                    disabled={busy}
-                    onClick={() => {
+              setLab(false);
+              open(false);
+            }}
+          />
+        ) : (
+          <main>
+            {!focus && (
+              <aside>
+                <section>
+                  <h3>
+                    <UserRound />
+                    Ngữ cảnh truy cập
+                  </h3>
+                  <label>Người dùng thử nghiệm</label>
+                  {roleSelect}
+                  <p>
+                    <School />
+                    {u?.school}
+                  </p>
+                  <p>
+                    <BookOpen />
+                    Lớp {u?.classes.join(", ")}
+                  </p>
+                  <details>
+                    <summary>
+                      <ShieldCheck />
+                      Quyền truy cập ({u?.permissions.length})<ChevronRight />
+                    </summary>
+                    {u?.permissions.map((x) => (
+                      <code key={x}>{x}</code>
+                    ))}
+                  </details>
+                  <label>Nhà cung cấp mô hình</label>
+                  <select
+                    value={provider}
+                    disabled={manual || busy}
+                    onChange={(e) => {
                       resetChat();
-                      input.current?.focus();
+                      setProvider(e.target.value);
                     }}
                   >
-                    <MessageSquarePlus />
-                  </button>
-                )}
-              </nav>
-              {!manual && (
-                <div className="strategy">
+                    <option value="mock">
+                      Ngoại tuyến · Câu mẫu và hỏi tiếp
+                    </option>
+                    <option value="openai">AI · Hỏi tự do (API)</option>
+                    <option value="ollama">Ollama · Cục bộ</option>
+                  </select>
+                </section>
+                <section className="samples">
+                  <h3>
+                    <Lightbulb />
+                    Câu hỏi mẫu <em>{samples.length}</em>
+                  </h3>
                   <div>
-                    {modes.map((k) => (
+                    {samples.map((x, i) => (
                       <button
-                        key={k}
-                        aria-pressed={strategy === k}
                         disabled={busy}
-                        onClick={() => {
-                          clear();
-                          changeStrategy(k);
-                          if (!prompt && lastQuestion) setPrompt(lastQuestion);
-                          const prev = history[k];
-                          if (prev) {
-                            set(prev);
-                            warn(prev.error || "");
-                            if (prev.stages?.[4].output)
-                              edit(
-                                prev.routing?.contextual
-                                  ? ""
-                                  : pretty(prev.stages[4].output),
-                              );
-                          }
-                        }}
+                        className={prompt === x[0] ? "active" : ""}
+                        key={i}
+                        onClick={() => pick(x)}
                       >
-                        {strategies[k][0]}
+                        <small>{String(i + 1).padStart(2, "0")}</small>
+                        {x[0]}
                       </button>
                     ))}
                   </div>
-                  <small>
-                    {strategies[strategy][1]}
-                    {provider === "mock"
-                      ? " Hỗ trợ câu mẫu và hỏi tiếp về học sinh."
-                      : ""}
-                  </small>
-                </div>
-              )}
-              {!manual && (
-                <Conversation
-                  focus={focus}
-                  playing={playing}
-                  finish={finish}
-                  stage={stage}
-                  turns={turns}
-                  pending={pending}
-                  mock={provider === "mock"}
-                  showRows={
-                    rows?.length && res?.answer === turns.at(-1)?.reply
-                      ? () => {
-                          view(0);
-                          switchView(true);
-                          requestAnimationFrame(() =>
-                            results.current?.scrollIntoView({ block: "start" }),
-                          );
-                        }
-                      : undefined
-                  }
-                />
-              )}
-              <div className={manual ? "manualBox" : "composerBox"}>
-                {!manual && context && !pending && !playing && (
-                  <div className="chatContext">
-                    <MessageSquareText /> Hỏi tiếp về{" "}
-                    <strong>{context.label}</strong>
-                    <button
-                      title="Bỏ ngữ cảnh"
-                      onClick={() => setContext(undefined)}
-                    >
-                      Bỏ ngữ cảnh
-                    </button>
-                  </div>
-                )}
-                <textarea
-                  ref={input}
-                  rows={manual ? undefined : 1}
-                  aria-label={manual ? "Truy vấn" : "Câu hỏi"}
-                  spellCheck={false}
-                  disabled={busy}
-                  className={manual ? "manual" : "composer"}
-                  value={manual ? source : prompt}
-                  placeholder={
-                    manual
-                      ? "Nhập JSON độc lập. Bộ lọc học sinh từ trò chuyện chỉ áp dụng trong chat."
-                      : context
-                        ? "Hỏi tiếp hoặc nhập câu hỏi mới…"
-                        : provider === "mock"
-                          ? "Chọn câu hỏi mẫu…"
-                          : "Nhập câu hỏi của bạn…"
-                  }
-                  onChange={(e) => {
-                    if (manual) clear();
-                    manual ? edit(e.target.value) : setPrompt(e.target.value);
-                  }}
-                  onKeyDown={(e) => {
-                    if (
-                      e.key === "Enter" &&
-                      !e.nativeEvent.isComposing &&
-                      (manual ? e.ctrlKey : !e.shiftKey)
-                    ) {
-                      e.preventDefault();
-                      run(manual ? "execute" : "natural");
-                    }
-                  }}
-                />
-                <footer>
-                  {manual ? (
-                    <>
-                      <button
-                        title="Khôi phục ví dụ"
-                        onClick={() => pick(samples[0])}
-                        disabled={busy || !samples.length}
-                      >
-                        <RotateCcw />
-                      </button>
+                </section>
+              </aside>
+            )}
+            <article>
+              <section className={"editor" + (welcome ? " welcome" : "")}>
+                {!focus && (
+                  <nav>
+                    {["Trò chuyện", "JSON thủ công"].map((x, i) => (
                       <button
                         disabled={busy}
+                        key={x}
+                        className={manual === !!i ? "on" : ""}
                         onClick={() => {
-                          try {
-                            edit(pretty(JSON.parse(source)));
-                            clear();
-                          } catch {
-                            warn("JSON không hợp lệ.");
+                          if (manual === !!i) return;
+                          finish();
+                          mode(!!i);
+                          clear();
+                          if (!i && active?.result) {
+                            set(active?.result);
+                            warn(active?.result?.error || "");
                           }
                         }}
                       >
-                        Định dạng
+                        {i ? <Braces /> : <MessageSquareText />}
+                        {x}
                       </button>
-                      <button disabled={busy} onClick={() => run("validate")}>
-                        Kiểm tra
-                      </button>
-                      <button disabled={busy} onClick={() => run("compile")}>
-                        Biên dịch SQL
-                      </button>
-                    </>
-                  ) : focus ? (
-                    <>
+                    ))}
+                    {!manual && (
                       <button
-                        className="allSamples"
-                        title="Câu hỏi mẫu"
-                        aria-label="Câu hỏi mẫu"
+                        className="newChat"
+                        title="Cuộc trò chuyện mới"
+                        aria-label="Cuộc trò chuyện mới"
                         disabled={busy}
-                        onClick={() => examplesDialog.current?.showModal()}
+                        onClick={() => {
+                          resetChat();
+                          input.current?.focus();
+                        }}
                       >
-                        <BookOpenText />
-                        <span>Câu mẫu</span>
+                        <MessageSquarePlus />
                       </button>
-                      <label className="modePick">
-                        {strategies[strategy][0]}
-                        <ChevronDown />
-                        <select
-                          value={strategy}
-                          disabled={busy}
-                          aria-label="Chế độ truy vấn"
-                          onChange={(e) =>
-                            changeStrategy(e.target.value as Strategy)
+                    )}
+                  </nav>
+                )}
+                {!focus && !manual && (
+                  <small className="modelVersion">Optimized V5</small>
+                )}
+                {!manual && (
+                  <Conversation
+                    key={activeId ?? "fresh"}
+                    focus={focus}
+                    playing={playing}
+                    finish={finish}
+                    stage={stage}
+                    turns={turns}
+                    pending={pending}
+                    mock={provider === "mock"}
+                    showRows={
+                      admin &&
+                      rows?.length &&
+                      res?.answer === turns.at(-1)?.reply
+                        ? () => {
+                            view(0);
+                            switchView(true);
+                            requestAnimationFrame(() =>
+                              results.current?.scrollIntoView({
+                                block: "start",
+                              }),
+                            );
                           }
+                        : undefined
+                    }
+                  />
+                )}
+                <div className={manual ? "manualBox" : "composerBox"}>
+                  {!manual && context && !pending && !playing && (
+                    <div className="chatContext">
+                      <MessageSquareText /> Hỏi tiếp về{" "}
+                      <strong>{context.label}</strong>
+                      <button
+                        title="Bỏ ngữ cảnh"
+                        onClick={() => {
+                          if (active) {
+                            forget(active);
+                            saveRecord({ ...active, context: undefined });
+                          }
+                        }}
+                      >
+                        Bỏ ngữ cảnh
+                      </button>
+                    </div>
+                  )}
+                  <textarea
+                    ref={input}
+                    rows={manual ? undefined : 1}
+                    aria-label={manual ? "Truy vấn" : "Câu hỏi"}
+                    spellCheck={false}
+                    disabled={busy || loading}
+                    className={manual ? "manual" : "composer"}
+                    value={manual ? source : prompt}
+                    placeholder={
+                      manual
+                        ? "Nhập JSON độc lập. Bộ lọc học sinh từ trò chuyện chỉ áp dụng trong chat."
+                        : context
+                          ? "Hỏi tiếp hoặc nhập câu hỏi mới…"
+                          : provider === "mock"
+                            ? "Chọn câu hỏi mẫu…"
+                            : "Nhập câu hỏi của bạn…"
+                    }
+                    onChange={(e) => {
+                      if (manual) clear();
+                      manual ? edit(e.target.value) : setPrompt(e.target.value);
+                    }}
+                    onKeyDown={(e) => {
+                      if (
+                        e.key === "Enter" &&
+                        !e.nativeEvent.isComposing &&
+                        (manual ? e.ctrlKey : !e.shiftKey)
+                      ) {
+                        e.preventDefault();
+                        run(manual ? "execute" : "natural");
+                      }
+                    }}
+                  />
+                  <footer>
+                    {manual ? (
+                      <>
+                        <button
+                          title="Khôi phục ví dụ"
+                          onClick={() => pick(samples[0])}
+                          disabled={busy || !samples.length}
                         >
-                          {modes.map((k) => (
-                            <option key={k} value={k}>
-                              {strategies[k][0]}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                      <label className="modePick">
-                        {
-                          {
-                            mock: "Ngoại tuyến",
-                            openai: "API",
-                            ollama: "Ollama",
-                          }[provider]
-                        }
-                        <ChevronDown />
-                        <select
-                          value={provider}
-                          disabled={busy}
-                          aria-label="Nhà cung cấp mô hình"
-                          onChange={(e) => {
-                            resetChat();
-                            setProvider(e.target.value);
-                          }}
-                        >
-                          <option value="mock">Ngoại tuyến</option>
-                          <option value="openai">AI · API</option>
-                          <option value="ollama">Ollama</option>
-                        </select>
-                      </label>
-                    </>
-                  ) : (
-                    <>
-                      <small>
-                        {provider === "mock"
-                          ? "Mô phỏng · Câu mẫu và hỏi tiếp"
-                          : "Enter để gửi · Shift + Enter để xuống dòng"}
-                      </small>
-                      {!prompt && lastQuestion && (
+                          <RotateCcw />
+                        </button>
                         <button
                           disabled={busy}
                           onClick={() => {
-                            setPrompt(lastQuestion);
-                            input.current?.focus();
+                            try {
+                              edit(pretty(JSON.parse(source)));
+                              clear();
+                            } catch {
+                              warn("JSON không hợp lệ.");
+                            }
                           }}
                         >
-                          <RotateCcw /> Dùng lại câu hỏi
+                          Định dạng
                         </button>
-                      )}
-                    </>
-                  )}
-                  <span className="spacer" />
-                  {pending || (playing && !prompt.trim()) ? (
-                    <button
-                      className="primary skip"
-                      title={playing ? "Hiện toàn bộ" : "Dừng chờ"}
-                      aria-label={playing ? "Hiện toàn bộ" : "Dừng chờ"}
-                      onClick={() =>
-                        playing ? finish() : controller.current?.abort()
-                      }
-                    >
-                      {playing ? (
-                        <FastForward />
-                      ) : (
-                        <Square fill="currentColor" />
-                      )}
-                      {!focus && (playing ? "Hiện toàn bộ" : "Dừng chờ")}
-                    </button>
-                  ) : (
-                    <button
-                      title={manual ? "Chạy truy vấn" : "Gửi"}
-                      aria-label={manual ? "Chạy truy vấn" : "Gửi"}
-                      disabled={busy || (!manual && !prompt.trim())}
-                      className="primary"
-                      onClick={() => run(manual ? "execute" : "natural")}
-                    >
-                      {manual ? <Play fill="currentColor" /> : <ArrowUp />}
-                      {!focus &&
-                        (busy
-                          ? "Đang chạy…"
-                          : manual
-                            ? "Chạy truy vấn"
-                            : "Gửi")}
-                    </button>
-                  )}
-                </footer>
-              </div>
-              {focus && welcome && (
-                <div className="suggestions">
-                  {[GraduationCap, ChartNoAxesCombined, CalendarCheck2].map(
-                    (Icon, i) => {
-                      const sample = samples[[18, 12, 13][i]] || samples[i];
-                      return (
-                        sample && (
+                        <button disabled={busy} onClick={() => run("validate")}>
+                          Kiểm tra
+                        </button>
+                        <button disabled={busy} onClick={() => run("compile")}>
+                          Biên dịch SQL
+                        </button>
+                      </>
+                    ) : focus ? (
+                      <>
+                        <button
+                          className="allSamples"
+                          title="Câu hỏi mẫu"
+                          aria-label="Câu hỏi mẫu"
+                          disabled={busy}
+                          onClick={() => examplesDialog.current?.showModal()}
+                        >
+                          <BookOpenText />
+                          <span>Câu mẫu</span>
+                        </button>
+                        <span className="v5Only">Optimized V5</span>
+                        <label className="modePick">
+                          {
+                            {
+                              mock: "Ngoại tuyến",
+                              openai: "API",
+                              ollama: "Ollama",
+                            }[provider]
+                          }
+                          <ChevronDown />
+                          <select
+                            value={provider}
+                            disabled={busy}
+                            aria-label="Nhà cung cấp mô hình"
+                            onChange={(e) => {
+                              resetChat();
+                              setProvider(e.target.value);
+                            }}
+                          >
+                            <option value="mock">Ngoại tuyến</option>
+                            <option value="openai">AI · API</option>
+                            <option value="ollama">Ollama</option>
+                          </select>
+                        </label>
+                      </>
+                    ) : (
+                      <>
+                        <small>
+                          {provider === "mock"
+                            ? "Mô phỏng · Câu mẫu và hỏi tiếp"
+                            : "Enter để gửi · Shift + Enter để xuống dòng"}
+                        </small>
+                        {!prompt && lastQuestion && (
                           <button
-                            key={i}
-                            onClick={() => reloadQuestion(sample)}
+                            disabled={busy}
+                            onClick={() => {
+                              setPrompt(lastQuestion);
+                              input.current?.focus();
+                            }}
                           >
-                            <Icon />
-                            {sample[0]}
+                            <RotateCcw /> Dùng lại câu hỏi
                           </button>
-                        )
-                      );
-                    },
-                  )}
-                </div>
-              )}
-              {focus && (
-                <small className="disclaimer">
-                  {u?.school} · Dữ liệu mô phỏng
-                </small>
-              )}
-              {focus && (
-                <dialog ref={examplesDialog} className="examplesDialog">
-                  <h3>
-                    <Lightbulb /> Câu hỏi mẫu
-                    <button
-                      aria-label="Đóng"
-                      onClick={() => examplesDialog.current?.close()}
-                    >
-                      <X />
-                    </button>
-                  </h3>
-                  <div>
-                    {samples.map((sample, i) => (
-                      <button key={i} onClick={() => reloadQuestion(sample)}>
-                        {sample[0]}
+                        )}
+                      </>
+                    )}
+                    <span className="spacer" />
+                    {pending || (playing && !prompt.trim()) ? (
+                      <button
+                        className="primary skip"
+                        title={playing ? "Hiện toàn bộ" : "Dừng chờ"}
+                        aria-label={playing ? "Hiện toàn bộ" : "Dừng chờ"}
+                        onClick={() =>
+                          playing ? finish() : controller.current?.abort()
+                        }
+                      >
+                        {playing ? (
+                          <FastForward />
+                        ) : (
+                          <Square fill="currentColor" />
+                        )}
+                        {!focus && (playing ? "Hiện toàn bộ" : "Dừng chờ")}
                       </button>
-                    ))}
-                  </div>
-                </dialog>
-              )}
-            </section>
-            {!manual && Object.keys(history).length > 0 && (
-              <section className="comparison">
-                <h3>So sánh cùng câu hỏi</h3>
-                <small>
-                  Chọn từng chế độ rồi chạy để so sánh. Hiển thị lượt gần nhất.
-                </small>
-                <div>
-                  <table>
-                    <thead>
-                      <tr>
-                        <th>Chế độ</th>
-                        <th>Nguồn</th>
-                        <th>Token</th>
-                        <th>Chi phí</th>
-                        <th>Thời gian</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {modes.map((k) => {
-                        const d = history[k],
-                          src = d?.routing?.source;
+                    ) : (
+                      <button
+                        title={manual ? "Chạy truy vấn" : "Gửi"}
+                        aria-label={manual ? "Chạy truy vấn" : "Gửi"}
+                        disabled={
+                          busy || (!manual && (!prompt.trim() || loading))
+                        }
+                        className="primary"
+                        onClick={() => run(manual ? "execute" : "natural")}
+                      >
+                        {manual ? <Play fill="currentColor" /> : <ArrowUp />}
+                        {!focus &&
+                          (busy
+                            ? "Đang chạy…"
+                            : manual
+                              ? "Chạy truy vấn"
+                              : "Gửi")}
+                      </button>
+                    )}
+                  </footer>
+                </div>
+                {focus && welcome && (
+                  <div className="suggestions">
+                    {[GraduationCap, ChartNoAxesCombined, CalendarCheck2].map(
+                      (Icon, i) => {
+                        const sample = samples[[18, 12, 13][i]] || samples[i];
                         return (
-                          <tr
-                            key={k}
-                            className={k === strategy ? "current" : ""}
-                          >
-                            <td>{strategies[k][0]}</td>
-                            <td>
-                              {!d
-                                ? "—"
-                                : src === "model"
-                                  ? "LLM"
-                                  : src === "cache"
-                                    ? "Mẫu đã lưu"
-                                    : src === "rule"
-                                      ? "Quy tắc"
-                                      : src === "mock"
-                                        ? "Mô phỏng"
-                                        : "Dừng sớm"}
-                              {d?.error ? " · Lỗi" : ""}
-                            </td>
-                            <td>
-                              {d?.usage?.total_tokens ??
-                                (d && src !== "model" ? 0 : "—")}
-                            </td>
-                            <td>{d?.cost ? format(d.cost.vnd) + " ₫" : "—"}</td>
-                            <td>
-                              {d ? format(Math.round(d.ms)) + " ms" : "—"}
-                            </td>
-                          </tr>
+                          sample && (
+                            <button
+                              key={i}
+                              onClick={() => reloadQuestion(sample)}
+                            >
+                              <Icon />
+                              {sample[0]}
+                            </button>
+                          )
                         );
-                      })}
-                    </tbody>
-                  </table>
+                      },
+                    )}
+                  </div>
+                )}
+                {focus && (
+                  <small className="disclaimer">
+                    {u?.school} · Dữ liệu mô phỏng
+                  </small>
+                )}
+                {focus && (
+                  <dialog ref={examplesDialog} className="examplesDialog">
+                    <h3>
+                      <Lightbulb /> Câu hỏi mẫu
+                      <button
+                        aria-label="Đóng"
+                        onClick={() => examplesDialog.current?.close()}
+                      >
+                        <X />
+                      </button>
+                    </h3>
+                    <div>
+                      {samples.map((sample, i) => (
+                        <button key={i} onClick={() => reloadQuestion(sample)}>
+                          {sample[0]}
+                        </button>
+                      ))}
+                    </div>
+                  </dialog>
+                )}
+              </section>
+              {!focus && (
+                <>
+                  {res?.routing && (
+                    <Routing route={res.routing} mock={provider === "mock"} />
+                  )}
+                  <section className="results" ref={results}>
+                    <h3>
+                      <Table2 />
+                      Kết quả truy vấn
+                      <span className="spacer" />
+                      {ok && (
+                        <small className="success">
+                          <CircleCheck />
+                          {rows ? "Thành công" : "Hợp lệ"}
+                        </small>
+                      )}
+                      {res?.ms != null && (
+                        <small>
+                          <Clock3 />
+                          {res.ms} ms
+                        </small>
+                      )}
+                      {res?.cost?.rate && (
+                        <small className="success">
+                          ≈ {res.cost.vnd.toLocaleString("vi-VN")} ₫
+                        </small>
+                      )}
+                    </h3>
+                    <nav>
+                      {["Dữ liệu", "JSON", "SQL", "Tham số"].map((x, i) => (
+                        <button
+                          key={i}
+                          className={i === tab ? "on" : ""}
+                          disabled={!trace?.[[10, 4, 8, 9][i]]?.output}
+                          onClick={() => view(i)}
+                        >
+                          {x}
+                          {!i && rows && <em>{rows.length}</em>}
+                        </button>
+                      ))}
+                    </nav>
+                    {error ? (
+                      <div role="alert">{error}</div>
+                    ) : tab ? (
+                      <Code
+                        data={trace?.[[10, 4, 8, 9][tab]].output}
+                        sql={tab === 2}
+                      />
+                    ) : !rows?.length ? (
+                      <center>
+                        {busy
+                          ? "Đang xử lý…"
+                          : rows
+                            ? "Không có dữ liệu phù hợp."
+                            : "Chạy truy vấn để xem dữ liệu."}
+                      </center>
+                    ) : columns.join() === "value" ? (
+                      <div className="total">
+                        {labels[q.operation]}{" "}
+                        {catalog[q.dataset]?.[q.metric]?.description}
+                        <strong>{format(rows[0].value, q.metric)}</strong>
+                      </div>
+                    ) : (
+                      <div className="scroll">
+                        <table>
+                          <thead>
+                            <tr>
+                              <th>STT</th>
+                              {columns.map((k) => (
+                                <th key={k}>
+                                  {k === "subject_average"
+                                    ? "Điểm " + labels[q.subject]
+                                    : k === "value"
+                                      ? labels[q.operation]
+                                      : catalog[q.dataset]?.[k]?.description ||
+                                        labels[k] ||
+                                        k}
+                                  {q.order_by?.some(
+                                    (o: any) => o.field === k,
+                                  ) && <ArrowDownUp />}
+                                </th>
+                              ))}
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {rows.map((row, i) => (
+                              <tr key={i}>
+                                <td>{i + 1}</td>
+                                {columns.map((k) => (
+                                  <td key={k}>
+                                    {format(
+                                      row[k],
+                                      k === "value" ? q.metric : k,
+                                    )}
+                                  </td>
+                                ))}
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </section>
+                </>
+              )}
+            </article>
+            {!focus && (
+              <section className="trace">
+                <h3>
+                  <Workflow />
+                  Tiến trình xử lý
+                  <em>
+                    {trace?.filter((x) => x.status === "ok").length || 0}/12
+                  </em>
+                </h3>
+                {stages.map((name, i) => {
+                  const step = trace?.[i],
+                    done = step && step.status !== "skip";
+                  return (
+                    <details
+                      key={i + "-" + res?.ms}
+                      open={step?.status === "error"}
+                    >
+                      <summary>
+                        {done ? (
+                          step.error ? (
+                            <CircleX color="crimson" />
+                          ) : (
+                            <CircleCheck color="#06966a" />
+                          )
+                        ) : (
+                          <b />
+                        )}
+                        {name}
+                        <small>
+                          {done ? step.ms + " ms" : res ? "Bỏ qua" : "—"}
+                        </small>
+                        <ChevronRight />
+                      </summary>
+                      {step?.error && <div role="alert">{step.error}</div>}
+                      {done && step.output !== undefined && (
+                        <Code data={step.output} sql={i === 8} />
+                      )}
+                    </details>
+                  );
+                })}
+                <div className="stats">
+                  <h4>Thống kê thực thi</h4>
+                  {[
+                    [
+                      manual
+                        ? "JSON thủ công"
+                        : res?.routing?.source === "cache"
+                          ? "Mẫu đã lưu"
+                          : res?.routing?.source === "rule"
+                            ? "Quy tắc"
+                            : provider === "mock"
+                              ? "Mô phỏng"
+                              : "Mô hình",
+                      trace?.[3].ms,
+                    ],
+                    ["Cơ sở dữ liệu", trace?.[10].ms],
+                    ["Tổng thời gian", res?.ms],
+                  ].map(([k, v]) => (
+                    <p key={k}>
+                      {k}
+                      <span>{v != null ? v + " ms" : "—"}</span>
+                    </p>
+                  ))}
+                  {res?.routing && (
+                    <p>
+                      Lượt gọi mô hình<span>{res.routing.attempts ?? 0}</span>
+                    </p>
+                  )}
+                  {Object.entries(res?.usage || {}).map(([k, v]) => (
+                    <p key={k}>
+                      {labels[k]}
+                      <span>{v}</span>
+                    </p>
+                  ))}
+                  {res && (
+                    <div className="cost">
+                      <h4>Chi phí API ước tính · lần này</h4>
+                      {!res.cost ? (
+                        <small>Thiếu số token hoặc đơn giá</small>
+                      ) : !res.cost.rate ? (
+                        <small>Không gọi mô hình · 0 ₫</small>
+                      ) : (
+                        <>
+                          <p>
+                            Đầu vào<span>${res.cost.input_usd.toFixed(8)}</span>
+                          </p>
+                          <p>
+                            Đầu ra<span>${res.cost.output_usd.toFixed(8)}</span>
+                          </p>
+                          <p>
+                            Tổng USD<strong>${res.cost.usd.toFixed(8)}</strong>
+                          </p>
+                          <p>
+                            Quy đổi
+                            <strong>
+                              {res.cost.vnd.toLocaleString("vi-VN")} ₫
+                            </strong>
+                          </p>
+                          <small>
+                            1 USD ≈ {res.cost.rate.toLocaleString("vi-VN")} ₫
+                          </small>
+                        </>
+                      )}
+                    </div>
+                  )}
                 </div>
               </section>
             )}
-            {res?.routing && (
-              <Routing route={res.routing} mock={provider === "mock"} />
-            )}
-            <section className="results" ref={results}>
-              <h3>
-                <Table2 />
-                Kết quả truy vấn
-                <span className="spacer" />
-                {ok && (
-                  <small className="success">
-                    <CircleCheck />
-                    {rows ? "Thành công" : "Hợp lệ"}
-                  </small>
-                )}
-                {res?.ms != null && (
-                  <small>
-                    <Clock3 />
-                    {res.ms} ms
-                  </small>
-                )}
-                {res?.cost?.rate && (
-                  <small className="success">
-                    ≈ {res.cost.vnd.toLocaleString("vi-VN")} ₫
-                  </small>
-                )}
-              </h3>
-              <nav>
-                {["Dữ liệu", "JSON", "SQL", "Tham số"].map((x, i) => (
-                  <button
-                    key={i}
-                    className={i === tab ? "on" : ""}
-                    disabled={!trace?.[[10, 4, 8, 9][i]]?.output}
-                    onClick={() => view(i)}
-                  >
-                    {x}
-                    {!i && rows && <em>{rows.length}</em>}
-                  </button>
-                ))}
-              </nav>
-              {error ? (
-                <div role="alert">{error}</div>
-              ) : tab ? (
-                <Code
-                  data={trace?.[[10, 4, 8, 9][tab]].output}
-                  sql={tab === 2}
-                />
-              ) : !rows?.length ? (
-                <center>
-                  {busy
-                    ? "Đang xử lý…"
-                    : rows
-                      ? "Không có dữ liệu phù hợp."
-                      : "Chạy truy vấn để xem dữ liệu."}
-                </center>
-              ) : columns.join() === "value" ? (
-                <div className="total">
-                  {labels[q.operation]}{" "}
-                  {catalog[q.dataset]?.[q.metric]?.description}
-                  <strong>{format(rows[0].value, q.metric)}</strong>
-                </div>
-              ) : (
-                <div className="scroll">
-                  <table>
-                    <thead>
-                      <tr>
-                        <th>STT</th>
-                        {columns.map((k) => (
-                          <th key={k}>
-                            {k === "subject_average"
-                              ? "Điểm " + labels[q.subject]
-                              : k === "value"
-                                ? labels[q.operation]
-                                : catalog[q.dataset]?.[k]?.description ||
-                                  labels[k] ||
-                                  k}
-                            {q.order_by?.some((o: any) => o.field === k) && (
-                              <ArrowDownUp />
-                            )}
-                          </th>
-                        ))}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {rows.map((row, i) => (
-                        <tr key={i}>
-                          <td>{i + 1}</td>
-                          {columns.map((k) => (
-                            <td key={k}>
-                              {format(row[k], k === "value" ? q.metric : k)}
-                            </td>
-                          ))}
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </section>
-          </article>
-          <section className="trace">
-            <h3>
-              <Workflow />
-              Tiến trình xử lý
-              <em>{trace?.filter((x) => x.status === "ok").length || 0}/12</em>
-            </h3>
-            {stages.map((name, i) => {
-              const step = trace?.[i],
-                done = step && step.status !== "skip";
-              return (
-                <details
-                  key={i + "-" + res?.ms}
-                  open={step?.status === "error"}
-                >
-                  <summary>
-                    {done ? (
-                      step.error ? (
-                        <CircleX color="crimson" />
-                      ) : (
-                        <CircleCheck color="#06966a" />
-                      )
-                    ) : (
-                      <b />
-                    )}
-                    {name}
-                    <small>
-                      {done ? step.ms + " ms" : res ? "Bỏ qua" : "—"}
-                    </small>
-                    <ChevronRight />
-                  </summary>
-                  {step?.error && <div role="alert">{step.error}</div>}
-                  {done && step.output !== undefined && (
-                    <Code data={step.output} sql={i === 8} />
-                  )}
-                </details>
-              );
-            })}
-            <div className="stats">
-              <h4>Thống kê thực thi</h4>
-              {[
-                [
-                  manual
-                    ? "JSON thủ công"
-                    : res?.routing?.source === "cache"
-                      ? "Mẫu đã lưu"
-                      : res?.routing?.source === "rule"
-                        ? "Quy tắc"
-                        : provider === "mock"
-                          ? "Mô phỏng"
-                          : "Mô hình",
-                  trace?.[3].ms,
-                ],
-                ["Cơ sở dữ liệu", trace?.[10].ms],
-                ["Tổng thời gian", res?.ms],
-              ].map(([k, v]) => (
-                <p key={k}>
-                  {k}
-                  <span>{v != null ? v + " ms" : "—"}</span>
-                </p>
-              ))}
-              {res?.routing && (
-                <p>
-                  Lượt gọi mô hình<span>{res.routing.attempts ?? 0}</span>
-                </p>
-              )}
-              {Object.entries(res?.usage || {}).map(([k, v]) => (
-                <p key={k}>
-                  {labels[k]}
-                  <span>{v}</span>
-                </p>
-              ))}
-              {res && (
-                <div className="cost">
-                  <h4>Chi phí API ước tính · lần này</h4>
-                  {!res.cost ? (
-                    <small>Thiếu số token hoặc đơn giá</small>
-                  ) : !res.cost.rate ? (
-                    <small>Không gọi mô hình · 0 ₫</small>
-                  ) : (
-                    <>
-                      <p>
-                        Đầu vào<span>${res.cost.input_usd.toFixed(8)}</span>
-                      </p>
-                      <p>
-                        Đầu ra<span>${res.cost.output_usd.toFixed(8)}</span>
-                      </p>
-                      <p>
-                        Tổng USD<strong>${res.cost.usd.toFixed(8)}</strong>
-                      </p>
-                      <p>
-                        Quy đổi
-                        <strong>
-                          {res.cost.vnd.toLocaleString("vi-VN")} ₫
-                        </strong>
-                      </p>
-                      <small>
-                        1 USD ≈ {res.cost.rate.toLocaleString("vi-VN")} ₫
-                      </small>
-                    </>
-                  )}
-                </div>
-              )}
-            </div>
-          </section>
-        </main>
-      )}
+          </main>
+        )}
+      </div>
     </div>
   );
 }

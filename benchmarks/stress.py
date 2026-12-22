@@ -78,7 +78,7 @@ def run(path):
                 json=dict(prompt=prompt, provider="openai"),
             )
             data = response.json()
-            call = data["stages"][3].get("output", {})
+            call = data["stages"][3].get("output", {}) if "stages" in data else {}
             item = dict(
                 user=user,
                 prompt=prompt,

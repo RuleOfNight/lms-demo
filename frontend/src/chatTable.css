@@ -16,15 +16,17 @@
   font-variant-numeric: tabular-nums;
   animation: appear 0.35s ease-out;
 }
-.cinema .chatTable {
+[data-theme="dark"] .chatTable {
   --stroke: #b2bcff24;
   --surface: #13162ad9;
   --head: #a2aaff0d;
   --ink: #edf0ff;
   --quiet: #a8b0d0;
   --accent: #b1bcff;
-  margin-left: 30px;
   box-shadow: 0 8px 32px #05061226;
+}
+.cinema .chatTable {
+  margin-left: 30px;
 }
 .chatTable summary {
   background: linear-gradient(105deg, #628aff1c, #ae65ff0a);

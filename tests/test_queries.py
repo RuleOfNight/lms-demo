@@ -1,5 +1,6 @@
 import json
 import sqlite3
+import time
 from collections import Counter
 from statistics import mean
 
@@ -29,9 +30,10 @@ def seeded(tmp_path_factory):
 
 
 def post(body, action="execute", user="home1", status=200):
-    response = client.post("/api/query/" + action, params={"user": user}, json=body)
-    assert response.status_code == status, response.text[:500]
-    return response.json()
+    # Pipeline tests inspect the internal trace before the HTTP role filter.
+    response = main.pipeline(action, main.identity(user), json.dumps(body).encode(), time.perf_counter())
+    assert response.status_code == status, response.body[:500]
+    return json.loads(response.body)
 
 
 @pytest.fixture(scope="session")
@@ -145,8 +147,12 @@ def test_chat_answers():
     assert "14 học sinh lớp 10A1 có điểm Toán dưới 5" in post(examples[0][1])["answer"]
     assert "Tiếng Anh là 6,07" in post(examples[12][1])["answer"]
     assert "không có học sinh nào" in post(examples[6][1])["answer"]
-    assert "ít nhất 2 học sinh" in post(spec(grade(), fields=[CLASS], limit=2))["answer"]
-    missing = spec(grade(op="is_null", v=None), operation="avg", metric=GRADE, subject="math")
+    assert (
+        "ít nhất 2 học sinh" in post(spec(grade(), fields=[CLASS], limit=2))["answer"]
+    )
+    missing = spec(
+        grade(op="is_null", v=None), operation="avg", metric=GRADE, subject="math"
+    )
     assert "chưa có dữ liệu" in post(missing)["answer"]
     assert "answer" not in post(examples[0][1], "compile")
     assert "answer" not in post(examples[0][1], user="math", status=403)
@@ -166,6 +172,7 @@ def test_chat_stream():
 
     count, status, first = send(examples[18][0])
     assert (count, status) == (12, 200)
+    assert {"stages", "usage", "cost", "routing"}.isdisjoint(first)
     assert first["rows"] == post(examples[18][1])["rows"]
     _, status, followup = send("Điểm Toán của bạn ấy?", first["context"])
     assert status == 200 and "3,00 điểm" in followup["answer"]
@@ -174,23 +181,83 @@ def test_chat_stream():
     assert "rows" not in denied and denied["error"]
 
 
-def chat(prompt, previous=None, user="home1", status=200, provider="mock", mode="optimized"):
+def test_dashboard_is_admin_only():
+    roles = {u["id"]: u["role"] for u in client.get("/api/demo/users").json()}
+    assert roles["admin"] == "Admin" and roles["school"] == "Quản trị trường"
+    for user in roles.keys() - {"admin"}:
+        for action in ("validate", "compile", "execute"):
+            assert (
+                client.post(f"/api/query/{action}?user={user}", json=spec()).status_code
+                == 403
+            )
+        assert client.get(f"/api/tools?user={user}").status_code == 403
+        assert client.get(f"/api/studio/scan?user={user}").status_code == 403
+        question, metadata = client.get(f"/api/examples?user={user}").json()[1]
+        assert set(metadata) == {"dataset"}
+        answer = client.post(
+            f"/api/query/natural?user={user}",
+            json={"prompt": question, "provider": "mock"},
+        ).json()
+        assert answer.get("rows") and answer["answer"], answer
+        assert {"stages", "cost", "routing", "usage"}.isdisjoint(answer)
+    assert client.get("/api/tools?user=admin").status_code == 200
+    question, query = client.get("/api/examples?user=admin").json()[1]
+    assert client.post("/api/query/compile?user=admin", json=query).status_code == 200
+    reply = client.post(
+        "/api/query/natural?user=admin", json={"prompt": question, "provider": "mock"}
+    ).json()
+    assert reply["routing"] and len(reply["stages"]) == 12
+    assert "SELECT" in reply["stages"][8]["output"]
+
+
+def test_reopen_conversations(tmp_path, monkeypatch):
+    monkeypatch.setattr(main.conversation, "STORE", tmp_path / "contexts.db")
+    a, b = "a" * 32, "b" * 32
+
+    def send(thread, prompt, token=None, user="home1", status=200):
+        response = client.post(
+            f"/api/query/natural?user={user}",
+            json={"prompt": prompt, "provider": "mock", "thread": thread, "context": token},
+        )
+        assert response.status_code == status, response.text[:400]
+        return response.json()
+
+    first = send(a, examples[18][0])["context"]
+    count = send(b, examples[0][0])["context"]
+    monkeypatch.setattr(main.conversation, "_turns", {})
+    follow = "Điểm Toán của bạn ấy?"
+    send("invalid", follow, first, status=422)
+    send(b, follow, first, status=422)
+    send(a, follow, first, user="home2", status=422)
+    assert send(b, "Còn môn Văn?", count)["contextual"]
+    send(a, "Điểm Văn của bạn ấy?", first)  # Simulate a dropped response.
+    next_turn = send(a, follow, first)
+    assert "3,00 điểm" in next_turn["answer"]
+    assert (
+        client.delete(f"/api/conversations/{a}/context?user=home1").status_code == 204
+    )
+    send(a, follow, next_turn["context"], status=422)
+    send(a, follow, first, status=422)
+
+
+def chat(
+    prompt, previous=None, user="home1", status=200, provider="mock", mode="optimized"
+):
     payload = {"prompt": prompt, "provider": provider, "mode": mode}
     if previous:
         payload["context"] = previous["context"]
     return post(payload, "natural", user, status)
 
 
-@pytest.mark.parametrize("mode", ["optimized", "hybrid", "baseline"])
-def test_follow_up_student(mode, monkeypatch):
-    first = chat("Học sinh nào điểm thấp nhất lớp?", mode=mode)
+def test_follow_up_student(monkeypatch):
+    first = chat("Học sinh nào điểm thấp nhất lớp?")
     assert set(first["rows"][0]) == {NAME, "overall_average"}
     assert first["stages"][10]["output"] == first["rows"]
     monkeypatch.setattr(
         main.model, "remote", lambda *args: pytest.fail("unexpected model call")
     )
     second = chat(
-        "Thế điểm Toán của bạn ấy bao nhiêu?", first, provider="openai", mode=mode
+        "Thế điểm Toán của bạn ấy bao nhiêu?", first, provider="openai"
     )
     assert second["rows"] == [{NAME: first["rows"][0][NAME], GRADE: 3}]
     assert "Trần Khánh Anh được 3,00 điểm môn Toán" in second["answer"]
@@ -204,9 +271,8 @@ def test_follow_up_student(mode, monkeypatch):
     assert "2025–2026" in previous["answer"]
     assert chat("Em đó nghỉ mấy buổi?", second)["rows"][0][ABS] == 3
     assert chat("Còn điểm văn minh?", second)["rows"][0][NAME] == first["rows"][0][NAME]
-    if mode == "optimized":
-        local = chat("Học sinh nào điểm thấp nhất lớp?", provider="openai")
-        assert local["rows"] == first["rows"] and local["routing"]["source"] == "rule"
+    local = chat("Học sinh nào điểm thấp nhất lớp?", provider="openai")
+    assert local["rows"] == first["rows"] and local["routing"]["source"] == "rule"
 
 
 def test_follow_up_disambiguates_duplicate_names(reference):
@@ -320,7 +386,7 @@ def test_scope(seeded):
         dict(value=120)
     ]
     post(dict(prompt=examples[0][0], provider="mock"), "natural", "math", 422)
-    assert len(client.get("/api/tools?user=math").json()) == 1
+    assert len(main.tools("math")) == 1
 
 
 def test_readonly():
@@ -371,7 +437,7 @@ def test_provider_contract(monkeypatch, provider):
     monkeypatch.setenv("LLM_MODEL", "stub")
     monkeypatch.setenv("LLM_API_KEY", "dummy-test-value")
     monkeypatch.setenv("LLM_BASE_URL", "http://localhost/v1")
-    q = {**spec(grade()), "scope": "selected_class", "class_name": "10A1"}
+    q = {"op":"count", "room":"10A1","where":[["math","lt",5]]}
     function = dict(name="query_student_performance", arguments=json.dumps(q))
     sent = []
 
@@ -402,9 +468,9 @@ def test_provider_contract(monkeypatch, provider):
     assert "dummy-test-value" not in str(result)
     post(dict(body, prompt="Điểm Toán dưới 5"), "natural", "math", 422)
     function["name"] = "query_student_behavior"
-    post(body, "natural", "math", 403)
+    post(dict(body, prompt="Điểm Toán lớp 10A1 dưới 4"), "natural", "math", 403)
     function["arguments"] = "SELECT 1"
-    post(body, "natural", "math", 422)
+    post(dict(body, prompt="Điểm Toán lớp 10A1 dưới 3"), "natural", "math", 422)
 
 
 def test_bounds_and_classes():
@@ -414,8 +480,8 @@ def test_bounds_and_classes():
         "natural",
         status=403,
     )
-    post({"prompt": "x" * 17000}, "natural", status=413)
-    post(spec(), user="unknown", status=403)
+    assert client.post("/api/query/natural?user=home1", json={"prompt":"x"*17000}).status_code == 413
+    assert client.post("/api/query/execute?user=unknown", json=spec()).status_code == 403
     post(spec(condition(BEH, "between", [80, 50])), status=422)
     assert post(spec(condition(BEH, "between", [0, 100])))["rows"] == [dict(value=40)]
 
@@ -465,12 +531,9 @@ def test_invalid_call_cost(monkeypatch):
         )
 
     monkeypatch.setattr(main.model.httpx, "post", stub)
-    assert (
-        post(dict(provider="openai", prompt="test"), "natural", status=422)["cost"][
-            "usd"
-        ]
-        == 0.00015
-    )
+    result = post(dict(provider="openai", prompt="test"), "natural", status=422)
+    assert result["routing"]["attempts"] == 2
+    assert result["cost"]["usd"] == 2 * 0.00015
 
 
 def test_overall(reference):
@@ -482,7 +545,7 @@ def test_overall(reference):
         )["rows"]
         == expected(reference)[-1]
     )
-    assert "overall_average" not in client.get("/api/tools?user=math").text
+    assert "overall_average" not in json.dumps(main.tools("math"))
     post({**q, "scope": "my_teaching_classes"}, user="math", status=403)
     post(spec(condition("overall_average", "gt", 10.1)), status=422)
     data = post(spec(fields=["overall_average"]))["rows"]
@@ -549,7 +612,7 @@ def test_router_fallback_and_permissions():
 
 
 def test_routing_trace(monkeypatch):
-    body = dict(prompt=examples[0][0], provider="openai")
+    body = dict(prompt="Đếm số học sinh có điểm Toán dưới 5", provider="openai")
 
     def wrong_tool(*args):
         return "query_student_behavior", spec(dataset="student_behavior"), {}
@@ -595,10 +658,13 @@ def test_hybrid_results():
             assert not r["retrieved"] and not r["selected"] and not r["executed"]
 
 
-@pytest.mark.parametrize("mode,n", [("baseline", 4), ("hybrid", 1), ("optimized", 1)])
-def test_modes(mode, n):
-    result = post(dict(mode=mode, prompt=examples[0][0], provider="mock"), "natural")
-    assert len(result["routing"]["retrieved"]) == n
+def test_only_optimized_mode():
+    body = dict(prompt=examples[0][0], provider="mock")
+    for old_mode in ("baseline", "hybrid"):
+        post(dict(body, mode=old_mode), "natural", status=422)
+    result = post(body, "natural")
+    assert result["mode"] == "optimized"
+    assert len(result["routing"]["retrieved"]) == 1
     assert result["routing"]["source"] == "mock"
     assert result["rows"] == post(examples[0][1])["rows"]
 
@@ -609,8 +675,7 @@ def test_v2_cache(monkeypatch):
     optimized.cache.clear()
     calls = []
 
-    def stub(prompt, u, tools, provider, usage, compact):
-        assert compact
+    def stub(prompt, u, tools, provider, usage):
         calls.append(u["id"])
         return (
             "query_student_performance",

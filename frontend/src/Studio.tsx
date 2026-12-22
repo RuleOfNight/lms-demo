@@ -38,9 +38,9 @@ type Catalog = {
 };
 type Row = { col: string; key: string; label: string; on: boolean };
 
-async function api(path: string, body?: unknown) {
+async function api(user: string, path: string, body?: unknown) {
   const r = await fetch(
-    "/api/studio/" + path + "?user=admin",
+    "/api/studio/" + path + "?user=" + encodeURIComponent(user),
     body
       ? {
           method: "POST",
@@ -60,8 +60,10 @@ async function api(path: string, body?: unknown) {
 }
 
 export default function Studio({
+  user,
   demo,
 }: {
+  user: string;
   demo: (user: string, dataset: string) => void;
 }) {
   const [catalog, set] = useState<Catalog>(),
@@ -91,7 +93,7 @@ export default function Studio({
     name(d?.dataset || "");
     label(d?.title || "");
     tags(d?.keywords || "");
-    grant(i?.readers || ["admin"]);
+    grant(i?.readers || [user]);
     const fields = Object.entries(d?.fields || {});
     edit(
       c.tables[s]?.metrics.map((col) => {
@@ -110,7 +112,7 @@ export default function Studio({
     warn("");
     try {
       if (action === "approve")
-        await api(action, {
+        await api(user, action, {
           source,
           dataset,
           title,
@@ -121,8 +123,12 @@ export default function Studio({
           ),
         });
       else if (action !== "scan" && entry)
-        await api(entry.dataset + "/" + entry.revision + "/" + action, {});
-      const c: Catalog = await api("scan");
+        await api(
+          user,
+          entry.dataset + "/" + entry.revision + "/" + action,
+          {},
+        );
+      const c: Catalog = await api(user, "scan");
       set(c);
       filter("");
       select(
@@ -151,7 +157,7 @@ export default function Studio({
     <div className="studio">
       <div className="studioTitle">
         <div>
-          <small>QUẢN TRỊ TRƯỜNG · MÔ PHỎNG</small>
+          <small>ADMIN · MÔ PHỎNG</small>
           <h1>Quản lý dataset</h1>
         </div>
         <button disabled={busy} className="primary" onClick={() => act()}>

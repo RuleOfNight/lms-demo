@@ -115,16 +115,16 @@ def run(output=OUT):
                 },
             )
             data = r.json()
-            steps = data["stages"]
+            steps = data.get("stages")
             row = dict(
                 **item,
                 status=r.status_code,
                 rows=data.get("rows"),
                 error=data.get("error"),
-                route=data["routing"],
-                call=steps[3].get("output"),
-                dsl=steps[4].get("output"),
-                db=steps[10]["status"],
+                route=data.get("routing"),
+                call=steps[3].get("output") if steps else None,
+                dsl=steps[4].get("output") if steps else None,
+                db=steps[10]["status"] if steps else ("ok" if "rows" in data else "skip"),
                 usage=data.get("usage") or {},
                 cost=data.get("cost"),
                 ms=data["ms"],

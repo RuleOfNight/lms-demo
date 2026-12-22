@@ -60,13 +60,13 @@ Màn hình chính mở thẳng vào chat. Nhập câu hỏi hoặc chọn **Câu
 
 Khi chờ, giao diện hiển thị bước xử lý do máy chủ gửi. **Dừng chờ** ngắt kết nối ở trình duyệt và khôi phục câu hỏi. Yêu cầu đã gửi đến nhà cung cấp vẫn có thể hoàn tất và tính phí. Khi chữ đang hiện dần, nhấn **Hiện toàn bộ** để đọc ngay. Nếu thiết bị bật giảm chuyển động, câu trả lời hiện ngay từ đầu.
 
-Chat tự hiển thị thời gian xử lý, dữ liệu đã tra và phép tính hoặc cách sắp xếp. Bảng kết quả nằm ngay dưới câu trả lời, mỗi trang tối đa 5 dòng. Số thứ tự học sinh được giữ liên tục qua các trang để hỏi tiếp. Bấm tiêu đề bảng để thu gọn. **Mở trong bảng điều khiển** đưa bạn đến kết quả mới nhất, 12 bước kỹ thuật và phần so sánh chế độ. Bấm **Mở chat** để quay lại hội thoại.
+Chat tự hiển thị thời gian xử lý, dữ liệu đã tra và phép tính hoặc cách sắp xếp. Bảng kết quả nằm ngay dưới câu trả lời, mỗi trang tối đa 5 dòng. Số thứ tự học sinh được giữ liên tục qua các trang để hỏi tiếp. Bấm tiêu đề bảng để thu gọn. Chọn **Admin** ở cuối thanh bên để mở **Bảng điều khiển**, xem 12 bước kỹ thuật, SQL, chi phí, thử JSON hoặc quản lý Dataset V5. **Quản trị trường** là vai trò tra cứu riêng. Bấm **Mở chat** để quay lại hội thoại.
 
 API trả thêm `answer` cùng `rows` sau khi thực thi. [Bước tạo câu trả lời](backend/query/answer.py) diễn đạt kết quả bằng tiếng Việt theo mẫu, không gọi thêm mô hình. Chat và bảng hiển thị điểm với hai chữ số sau dấu phẩy. Dữ liệu trong `rows`, điều kiện lọc và thứ tự xếp hạng vẫn dùng giá trị gốc.
 
 ## Hỏi tiếp
 
-Thử với GVCN 10A1 ở chế độ ngoại tuyến hoặc Optimized V5.
+Thử với GVCN 10A1 ở chế độ ngoại tuyến.
 
 1. “Học sinh nào điểm thấp nhất lớp?” sẽ tìm học sinh có điểm trung bình chung thấp nhất.
 2. “Thế điểm Toán của bạn ấy bao nhiêu?” sẽ tra điểm Toán của đúng học sinh đó, kể cả khi trùng tên.
@@ -74,7 +74,9 @@ Thử với GVCN 10A1 ở chế độ ngoại tuyến hoặc Optimized V5.
 
 Sau một danh sách, có thể hỏi “Điểm Toán của bạn thứ 2?”. Nếu chỉ nói “bạn ấy”, chatbot sẽ hỏi lại số thứ tự. Sau thống kê “Lớp tôi học kỳ này có bao nhiêu học sinh điểm Toán dưới 5?”, thử “Còn môn Văn?” để giữ lớp, kỳ và điều kiện dưới 5.
 
-Giao diện hiển thị tối đa 30 lượt. Chatbot dùng ngữ cảnh gần nhất còn hiệu lực cho các mẫu hỏi tiếp được hỗ trợ. **Bỏ ngữ cảnh** giữ lịch sử trên màn hình. Tải lại trang, đổi người dùng, đổi nhà cung cấp, chuyển sang Dataset hoặc mở cuộc trò chuyện mới sẽ xóa lịch sử và ngữ cảnh trên trình duyệt.
+Chọn **Cuộc trò chuyện mới** trên thanh bên trái để bắt đầu. Lịch sử lưu trong IndexedDB của trình duyệt, tách theo vai trò, trường và phạm vi truy cập. Tìm theo tiêu đề hoặc nội dung, chọn đoạn chat cũ để hỏi tiếp, dùng nút **…** để đổi tên hoặc xóa. **Bỏ ngữ cảnh** giữ nguyên tin nhắn và bảng. Ngữ cảnh hỏi tiếp lưu riêng trong `data/conversation.db`. Không đồng bộ lịch sử giữa các thiết bị.
+
+Trên điện thoại, mở thanh bên từ góc trên bên trái. Chọn hồ sơ ở cuối thanh để đổi vai trò. Nút mặt trời hoặc mặt trăng đổi giao diện sáng/tối cho cả chat và bảng điều khiển. Trình duyệt ghi nhớ lựa chọn này.
 
 ## Kết nối mô hình
 
@@ -93,16 +95,10 @@ Máy chủ nối thêm /chat/completions. Chỉ nhà cung cấp đã cấu hình
 
 ## Chi phí mỗi lượt
 
-Trường cost trả chi phí ước tính của lần gọi hiện tại, kể cả khi JSON bị từ chối sau khi API trả số token. Áp dụng [giá chuẩn Haiku 5.5](https://platform.claude.com/docs/en/models/haiku-5-5/overview) trực tiếp qua Anthropic. Mỗi triệu token đầu vào, đầu ra và đọc bộ nhớ đệm lần lượt có giá 0,10 USD, 0,50 USD và 0,01 USD. Trên 100.000 token đầu vào, cả ba đơn giá tăng gấp 5. Nếu không có số token đệm riêng, toàn bộ đầu vào tính giá thường. Không yêu cầu ghi bộ nhớ đệm. Không gồm thuế, ưu đãi hoặc phụ phí. USD_VND trong .env mặc định 26000, là tỷ giá minh họa cố định. Khởi động lại sau khi sửa. Thiếu dữ liệu hoặc chưa hỗ trợ bảng giá trả null. JSON thủ công và mô phỏng có chi phí API bằng 0.
+Trong phản hồi Admin, trường cost trả chi phí ước tính của lần gọi hiện tại, kể cả khi JSON bị từ chối sau khi API trả số token. Áp dụng [giá chuẩn Haiku 5.5](https://platform.claude.com/docs/en/models/haiku-5-5/overview) trực tiếp qua Anthropic. Mỗi triệu token đầu vào, đầu ra và đọc bộ nhớ đệm lần lượt có giá 0,10 USD, 0,50 USD và 0,01 USD. Trên 100.000 token đầu vào, cả ba đơn giá tăng gấp 5. Nếu không có số token đệm riêng, toàn bộ đầu vào tính giá thường. Không yêu cầu ghi bộ nhớ đệm. Không gồm thuế, ưu đãi hoặc phụ phí. USD_VND trong .env mặc định 26000, là tỷ giá minh họa cố định. Khởi động lại sau khi sửa. Thiếu dữ liệu hoặc chưa hỗ trợ bảng giá trả null. JSON thủ công và mô phỏng có chi phí API bằng 0.
 
-## Ba chế độ truy vấn
+## Optimized V5
 
-Mở dashboard, chọn câu hỏi và chạy từng chế độ. Bảng so sánh giữ lượt gần nhất của từng chế độ cho cùng câu hỏi, người dùng và nhà cung cấp. Đổi câu hoặc danh tính sẽ xóa bảng. Mỗi lần bấm chạy có thể phát sinh phí. Mô phỏng dùng mẫu cố định nên chỉ kiểm tra luồng và định tuyến, không dùng để đo token thật.
+`POST /api/query/natural` chỉ hỗ trợ `mode: "optimized"`. Có thể bỏ trường này. Các mẫu đơn giản khớp toàn câu được xử lý cục bộ. Bộ nhớ đệm lưu tối đa 256 lời gọi hợp lệ trong 10 phút mỗi tiến trình. Mỗi lượt đều kiểm tra lại quyền và đọc lại dữ liệu.
 
-POST /api/query/natural nhận thêm mode. Giao diện chọn optimized mặc định, API thiếu mode dùng hybrid để tương thích.
-
-- baseline gửi toàn bộ công cụ đã cấp quyền.
-- hybrid dùng bộ lọc từ khóa và TF-IDF gốc.
-- optimized xử lý thêm một số từ tiếng Việt dễ nhầm khi bỏ dấu và dùng hợp đồng JSON gọn. Các mẫu đơn giản khớp toàn câu được xử lý cục bộ. Bộ nhớ đệm tối đa 256 mẫu trong 10 phút mỗi tiến trình, khóa theo câu nguyên văn, ngữ cảnh, nhà cung cấp, model, địa chỉ và danh sách công cụ. Chỉ lưu lời gọi đã qua kiểm tra và thực thi thành công. Luôn kiểm tra lại quyền và đọc lại DB. Không lưu kết quả học sinh trong cache. Một câu đúng cú pháp vẫn có thể sai ý và được dùng lại. Khởi động lại tiến trình để làm trống cache.
-
-Xem [báo cáo 50 câu](benchmarks/reports/BENCHMARK.md). Chạy `.venv/Scripts/python -m benchmarks.report` để tạo lại báo cáo từ dữ liệu đã lưu, không mất phí. Chạy `.venv/Scripts/python -m benchmarks.benchmark benchmarks/logs/lan-thu-moi.jsonl http://127.0.0.1:8000` để đo lại cả ba chế độ trên máy chủ mới với API thật (có phí). Thêm optimized ở cuối để chỉ đo chế độ Optimized hiện tại. Dùng đường dẫn tệp mới. Tệp đo có cả câu hỏi và kết quả, chỉ dùng dữ liệu giả.
+[Báo cáo 50 câu](benchmarks/reports/BENCHMARK.md) ghi lại phép so sánh trước đây. Các vai trò ngoài Admin hiện chỉ nhận kết quả nghiệp vụ, nên tệp đo mới của những vai trò này không có chi phí, token và chi tiết định tuyến.

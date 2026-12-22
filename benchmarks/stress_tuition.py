@@ -94,7 +94,7 @@ if __name__ == "__main__":
                 json={"mode": "optimized", "prompt": prompt, "provider": "openai"},
             )
             out = response.json()
-            steps = out["stages"]
+            steps = out.get("stages")
             row = dict(
                 i=i,
                 prompt=prompt,
@@ -102,11 +102,11 @@ if __name__ == "__main__":
                 status=response.status_code,
                 actual=out.get("rows"),
                 error=out.get("error"),
-                route=out["routing"],
-                call=steps[3].get("output"),
-                query=steps[4].get("output"),
+                route=out.get("routing"),
+                call=steps[3].get("output") if steps else None,
+                query=steps[4].get("output") if steps else None,
                 usage=out.get("usage"),
-                cost=out["cost"],
+                cost=out.get("cost"),
                 ms=out["ms"],
             )
             with output.open("a", encoding="utf8") as f:

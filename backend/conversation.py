@@ -1,14 +1,18 @@
-"""Short-lived references to authorized results. Never pass these to a model."""
+"""References to authorized results, kept locally and never sent to a model."""
 
+import json
 import re
 import secrets
+import sqlite3
 import time
 from collections import OrderedDict
+from contextlib import closing
 from dataclasses import dataclass, replace
 from threading import Lock
 
 from backend import policy as p
 from backend.llm.routing import normalize
+from backend.paths import DATA
 
 
 @dataclass(frozen=True)
@@ -22,14 +26,55 @@ class Context:
 
 _turns = OrderedDict()
 _lock = Lock()
+STORE = DATA / "conversation.db"
 
 
 def owner(user):
     return user["id"], user["school_id"]
 
 
-def remember(context):
+def connect():
+    db = sqlite3.connect(STORE)
+    db.execute("""CREATE TABLE IF NOT EXISTS thread_context (
+        owner TEXT, school INTEGER, thread TEXT, token TEXT, payload TEXT,
+        PRIMARY KEY (owner, school, thread, token)
+    )""")
+    return db
+
+
+def forget(user, thread):
+    with closing(connect()) as db, db:
+        db.execute(
+            "DELETE FROM thread_context WHERE owner=? AND school=? AND thread=?",
+            (*owner(user), thread),
+        )
+
+
+def remember(context, thread=None, previous=None):
     token = secrets.token_urlsafe(24)
+    if thread:
+        # Retain the last client-confirmed token too. A cancelled response may
+        # have already reached SQLite without reaching the browser.
+        payload = json.dumps(
+            {
+                "period": context.period,
+                "students": context.students,
+                "metric": context.metric,
+                "aggregate": context.aggregate.model_dump(exclude_unset=True)
+                if context.aggregate
+                else None,
+            }
+        )
+        with closing(connect()) as db, db:
+            db.execute(
+                "DELETE FROM thread_context WHERE owner=? AND school=? AND thread=? AND token IS NOT ?",
+                (*context.owner, thread, previous),
+            )
+            db.execute(
+                "INSERT INTO thread_context VALUES (?,?,?,?,?)",
+                (*context.owner, thread, token, payload),
+            )
+        return token
     now = time.monotonic()
     with _lock:
         while _turns and (len(_turns) >= 512 or next(iter(_turns.values()))[0] <= now):
@@ -38,7 +83,21 @@ def remember(context):
     return token
 
 
-def recall(token, user):
+def recall(token, user, thread=None):
+    if thread and token:
+        with closing(connect()) as db:
+            row = db.execute(
+                "SELECT payload FROM thread_context WHERE owner=? AND school=? AND thread=? AND token=?",
+                (*owner(user), thread, token),
+            ).fetchone()
+        p.require(
+            row,
+            "Ngữ cảnh đã thay đổi hoặc không còn. Hãy mở lại cuộc trò chuyện hoặc hỏi lại câu trước.",
+        )
+        data = json.loads(row[0])
+        if data["aggregate"]:
+            data["aggregate"] = p.Query.model_validate(data["aggregate"], context=user)
+        return Context(owner(user), **data)
     with _lock:
         entry = _turns.get(token)
     p.require(
@@ -50,19 +109,25 @@ def recall(token, user):
     return context
 
 
-def capture(user, query, rows):
+def capture(user, query, rows, thread=None, previous=None):
     # Strip internal columns before rows reach the API or the execution trace.
     if p.NAME in query.fields and rows:
         students = tuple((row.pop("_student"), row.pop("_room")) for row in rows)
         metrics = [field for field in query.fields if p.owners.get(field)]
         metric = (metrics[0], query.subject) if len(metrics) == 1 else None
-        return remember(Context(owner(user), query.period, students, metric))
+        return remember(
+            Context(owner(user), query.period, students, metric), thread, previous
+        )
     if (
         query.operation != "list"
         and query.dataset in p.datasets
         and p.NAME not in p.references(query)
     ):
-        return remember(Context(owner(user), query.period, aggregate=query))
+        return remember(
+            Context(owner(user), query.period, aggregate=query), thread, previous
+        )
+    if thread and not previous:
+        forget(user, thread)
 
 
 REFERENCE = re.compile(
@@ -119,7 +184,7 @@ def repeat_aggregate(previous, subject, period):
     return None, query.model_dump(exclude_unset=True)
 
 
-def resolve(prompt, user, token, request, requested, result):
+def resolve(prompt, user, token, request, requested, result, thread=None):
     """Use the previous result only for explicit references or short follow-ups."""
     text = normalize(prompt)
     short = re.fullmatch(
@@ -137,7 +202,7 @@ def resolve(prompt, user, token, request, requested, result):
     )
     if not explicit and not (token and (subject or term or short_metric)):
         return None
-    context = recall(token, user)
+    context = recall(token, user, thread)
     period = period_for(context, request, text)
     if context.aggregate:
         p.require(
@@ -174,7 +239,7 @@ def resolve(prompt, user, token, request, requested, result):
     )
     if index is None and len(context.students) > 1:
         result["context"] = remember(
-            replace(context, metric=(field, subject), period=period)
+            replace(context, metric=(field, subject), period=period), thread, token
         )
         raise ValueError(
             f"Danh sách có {len(context.students)} học sinh. Bạn muốn hỏi bạn thứ mấy? Ví dụ “bạn thứ 2”."

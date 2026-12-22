@@ -4,14 +4,14 @@
 - policy.py chứa danh mục nghiệp vụ, ngữ cảnh mẫu, mô hình Pydantic, kiểm tra ý nghĩa, quyền và Plan. Danh mục dùng chung cho bộ kiểm tra và mô tả công cụ.
 - providers.py tạo công cụ lõi và công cụ đã publish từ Query.model_json_schema(), thu hẹp theo quyền và dùng chung trình xử lý truy vấn trong backend/app.py. examples.py ghép câu với JSON cố định.
 - routing.py ưu tiên từ khóa nghiệp vụ. Khi nhiều nhóm khớp, công cụ học tập có thể kết hợp các chỉ số đã cấp quyền. Nếu thiếu từ khóa, so sánh cosine trên vector TF-IDF của từ đơn và cặp từ từ mô tả, từ đồng nghĩa, câu mẫu. Giữ tối đa hai công cụ có điểm ít nhất bằng 60% điểm cao nhất. Nếu điểm cao nhất dưới 0,10 thì giữ toàn bộ danh sách hợp lệ. Chưa dùng mô hình embedding huấn luyện sẵn. Các ngưỡng thử nghiệm cần hiệu chỉnh khi mở rộng danh mục.
-- Phản hồi natural có routing.authorized, retrieved, selected và executed. selected có thể khác executed nếu lời gọi bị từ chối. Chỉ ghi executed sau khi truy vấn thành công. JSON thủ công bỏ qua định tuyến. Xem [báo cáo thử nghiệm](ROUTING.md).
+- Phản hồi natural dành cho Admin có routing.authorized, retrieved, selected và executed. selected có thể khác executed nếu lời gọi bị từ chối. Chỉ ghi executed sau khi truy vấn thành công. JSON thủ công bỏ qua định tuyến. Xem [báo cáo thử nghiệm](ROUTING.md).
 - backend/app.py giới hạn kích thước, xác định người dùng, chọn công cụ và kiểm tra tên công cụ khớp tập dữ liệu. Hai đường vào dùng chung các bước 5–12. Bước bỏ qua không ghi thời gian giả. Số đo phía máy chủ dùng perf_counter, không gồm thời gian truyền về trình duyệt.
 - compiler.py dựng Select từ lượt ghi danh nối học sinh và lớp. Mọi phép lọc nghiệp vụ được ghép sau các ràng buộc bắt buộc. Truy vấn con tương quan đọc điểm theo lượt và môn, đếm nhận xét hoặc sự kiện chuyên cần riêng. Chỉ khi nhóm theo môn mới kết hợp với danh sách môn được phép. COUNT DISTINCT dùng mã học sinh. Bản xem trước dùng tham số có tên, khi chạy SQLAlchemy tự chuyển sang kiểu tham số của trình điều khiển.
 - executor.py mở SQLite chỉ đọc cho mỗi lần chạy. main.tsx hiển thị bảng, số tổng hợp và nhật ký. Không có máy chủ MCP.
 
 ## Giao diện HTTP
 
-GET /api/health và /api/demo/users công khai trong bản mẫu. GET /api/tools, /api/catalog, /api/examples cần tham số user. POST /api/query/natural?user=home1 nhận {"prompt":"…","provider":"mock"}. Thay natural bằng validate, compile hoặc execute để gửi trực tiếp đối tượng DSL. Validate dừng sau kế hoạch. Compile chỉ tạo câu lệnh và tham số. Execute luôn kiểm tra lại từ đầu. Mã 403 từ chối quyền, 422 báo truy vấn sai, 413 báo quá dài.
+GET /api/health và /api/demo/users công khai trong bản mẫu. GET /api/tools, /api/catalog, /api/examples cần tham số user. POST /api/query/natural?user=home1 nhận {"prompt":"…","provider":"mock"}. Chỉ Admin được dùng /api/tools, /api/studio và thay natural bằng validate, compile hoặc execute để gửi trực tiếp đối tượng DSL. Các vai trò khác nhận câu trả lời, kết quả và mô tả hiển thị mà không kèm SQL, tham số hay nhật ký kỹ thuật. Validate dừng sau kế hoạch. Compile chỉ tạo câu lệnh và tham số. Execute luôn kiểm tra lại từ đầu. Mã 403 từ chối quyền, 422 báo truy vấn sai, 413 báo quá dài.
 
 ## Tiến trình trực tiếp
 
@@ -23,7 +23,7 @@ Trình duyệt hiển thị dần văn bản trong `result.answer` sau khi có k
 
 Nếu phản hồi có `context`, gửi mã này cùng `prompt` ở lượt natural tiếp theo. Khi cần xác định vị trí trong danh sách, API trả 422 kèm câu hỏi làm rõ và mã mới để dùng cho câu trả lời như “bạn thứ 2”. Khi truy vấn mới thành công mà không có mã, bỏ mã cũ. JSON thủ công không dùng mã hội thoại.
 
-[conversation.py](../backend/conversation.py) giữ tối đa 512 mã trong mỗi tiến trình. Mỗi mã có hiệu lực tối đa 30 phút, gắn với tài khoản và trường. Khi tiến trình khởi động lại hoặc mã bị loại, cần hỏi lại. Bản demo dùng một tiến trình. Nếu chạy nhiều worker, cần kho dùng chung hoặc định tuyến cùng phiên về cùng worker.
+Trình duyệt tạo mã `thread` ngẫu nhiên gồm 32 ký tự hex cho từng cuộc trò chuyện. [conversation.py](../backend/conversation.py) lưu tham chiếu trong `data/conversation.db` theo người dùng, trường, thread và mã context. Giữ mã mới cùng mã vừa nhận từ trình duyệt để khôi phục khi dừng chờ. `DELETE /api/conversations/{thread}/context?user=home1` xóa tham chiếu. Lời gọi thiếu thread dùng bộ nhớ tạm tối đa 512 mã trong 30 phút mỗi tiến trình.
 
 Máy chủ lưu mã học sinh theo thứ tự kết quả, lớp, kỳ và chỉ số hoặc truy vấn thống kê lõi không dùng tên học sinh. Mã ngữ cảnh và kết quả cũ không đi vào yêu cầu mô hình. Các mẫu hỏi tiếp được xử lý cục bộ, kiểm tra quyền và đọc lại dữ liệu. Ràng buộc mã học sinh được ghép bằng AND khi biên dịch. Cột nội bộ được gỡ khỏi kết quả, mã học sinh được ẩn ở bước xem tham số.
 

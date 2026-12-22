@@ -101,8 +101,9 @@ users = {
         identity("home1", "GVCN 10A1", 0, classes[:1]),
         identity("home2", "GVCN 10A2", 0, classes[1:2]),
         identity("math", "Giáo viên Toán", 1, classes[:3]),
-        identity("admin", "Quản trị trường", 2, classes),
+        identity("school", "Quản trị trường", 2, classes),
         identity("other", "GVCN 10A1 · Trường 2", 0, classes[:1], 2),
+        identity("admin", "Admin", 2, classes),
     ]
 }
 

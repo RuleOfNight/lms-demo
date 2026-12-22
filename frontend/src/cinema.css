@@ -377,16 +377,7 @@
   gap: 0;
   padding: 0;
 }
-.cinema
-  :is(
-    aside,
-    .trace,
-    .comparison,
-    .results,
-    .routing,
-    .strategy,
-    .editor > nav
-  ) {
+.cinema :is(aside, .trace, .results, .routing, .editor > nav) {
   display: none;
 }
 .cinema .editor {

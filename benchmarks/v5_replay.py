@@ -3,9 +3,8 @@ Latency/cost from this check must never be used for the V5 live benchmark."""
 
 import json
 import sqlite3
+import time
 from unittest.mock import patch
-
-from fastapi.testclient import TestClient
 
 from backend import app as main
 from backend.llm import optimized
@@ -15,29 +14,26 @@ from benchmarks.v4_audit import prepare, read, score
 
 
 def replay(rows):
-    client = TestClient(main.app)
     optimized.cache.clear()
     with sqlite3.connect(DB.as_uri() + "?mode=ro", uri=True) as db:
         prepare(db)
         for record in rows:
             call = record["call"]
 
-            def remote(*args):
+            def remote(*args, call=call):
                 if not call:
                     raise ValueError("Không có đề xuất đã lưu.")
                 return call["tool"], call["arguments"], {}
 
             with patch.object(main.model, "remote", remote):
-                response = client.post(
-                    "/api/query/natural",
-                    params={"user": record["user"]},
-                    json={
-                        "prompt": record["prompt"],
-                        "mode": "optimized",
-                        "provider": "openai",
-                    },
+                # Offline replay compares internal plans, before the HTTP role filter.
+                response = main.pipeline(
+                    "natural",
+                    main.identity(record["user"]),
+                    json.dumps({"prompt": record["prompt"], "provider": "openai"}).encode(),
+                    time.perf_counter(),
                 )
-            result = response.json()
+            result = json.loads(response.body)
             item = dict(
                 record,
                 status=response.status_code,

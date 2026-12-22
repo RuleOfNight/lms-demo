@@ -6,7 +6,7 @@ import re
 import time
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import ValidationError
@@ -18,7 +18,6 @@ from backend import studio
 from backend.llm import cross, optimized
 from backend.llm import providers as model
 from backend.llm.pricing import estimate
-from backend.llm.routing import hybrid
 from backend.paths import DIST
 from backend.query import compiler, executor
 from backend.query.answer import answer
@@ -68,7 +67,7 @@ def users():
     ]
 
 
-@app.get("/api/tools")
+@app.get("/api/tools", dependencies=[Depends(studio.admin)])
 def tools(user: str):
     return model.registry(identity(user))
 
@@ -81,10 +80,18 @@ def catalog(user: str):
 
 @app.get("/api/examples")
 def examples(user: str):
-    return model.samples(identity(user))
+    items = model.samples(identity(user))
+    if user == "admin":
+        return items
+    return [(question, {"dataset": spec["dataset"]}) for question, spec in items]
 
 
-def pipeline(action, u, body, start, retrieve: model.Retriever = hybrid, *, progress=None):
+@app.delete("/api/conversations/{thread}/context", status_code=204)
+def forget_context(user: str, thread: str):
+    conversation.forget(identity(user), thread)
+
+
+def pipeline(action, u, body, start, *, progress=None):
     stages = [dict(status="skip") for _ in range(12)]
     result = dict(stages=stages, provider="manual")
     paid = False
@@ -113,6 +120,13 @@ def pipeline(action, u, body, start, retrieve: model.Retriever = hybrid, *, prog
         )
         p.require(isinstance(raw, dict), "Cần đối tượng JSON.")
         if action == "natural":
+            thread = raw.pop("thread", None)
+            p.require(
+                thread is None
+                or isinstance(thread, str)
+                and re.fullmatch("[a-f0-9]{32}", thread),
+                "Mã hội thoại không hợp lệ.",
+            )
             token = raw.pop("context", None)
             p.require(
                 token is None or (isinstance(token, str) and len(token) == 32),
@@ -120,10 +134,10 @@ def pipeline(action, u, body, start, retrieve: model.Retriever = hybrid, *, prog
             )
             provider = raw.get("provider", os.getenv("LLM_PROVIDER", "mock"))
             prompt = raw.get("prompt")
-            mode = raw.get("mode", "hybrid")
+            mode = raw.get("mode", "optimized")
             p.require(
                 set(raw) <= {"provider", "prompt", "mode"}
-                and mode in ("baseline", "hybrid", "optimized")
+                and mode == "optimized"
                 and provider in ("mock", "openai", "ollama")
                 and isinstance(prompt, str)
                 and 0 < len(prompt.strip()) <= 1500,
@@ -131,22 +145,13 @@ def pipeline(action, u, body, start, retrieve: model.Retriever = hybrid, *, prog
             )
             result["provider"] = provider
             result["mode"] = mode
-            v2 = mode == "optimized"
-            if v2:
-                retrieve = optimized.route
-            elif mode == "baseline":
-                retrieve = model.select_all
             route = result["routing"] = dict(
                 authorized=[], retrieved=[], selected=None, executed=None
             )
 
             def allowed():
                 nonlocal registry
-                registry = (
-                    optimized.registry_for(json.dumps(u, sort_keys=True))
-                    if v2
-                    else model.registry(u)
-                )
+                registry = optimized.registry_for(json.dumps(u, sort_keys=True))
                 return list(registry)
 
             registry = {}
@@ -171,7 +176,7 @@ def pipeline(action, u, body, start, retrieve: model.Retriever = hybrid, *, prog
                     raise p.Denied("Bạn không có quyền xem điểm Ngữ văn.")
                 constraints.update(cross.preflight(prompt, u))
                 followup = conversation.resolve(
-                    prompt, u, token, constraints, requested, result
+                    prompt, u, token, constraints, requested, result, thread
                 )
                 if followup:
                     student, query = followup
@@ -181,7 +186,9 @@ def pipeline(action, u, body, start, retrieve: model.Retriever = hybrid, *, prog
                     p.permit(tool in registry)
                     route.update(
                         retrieved=[tool],
-                        method="Hỏi tiếp về học sinh" if student else "Hỏi tiếp về thống kê",
+                        method="Hỏi tiếp về học sinh"
+                        if student
+                        else "Hỏi tiếp về thống kê",
                         contextual=True,
                     )
                     return {"retrieved": [tool]}
@@ -194,7 +201,7 @@ def pipeline(action, u, body, start, retrieve: model.Retriever = hybrid, *, prog
                     )
                 ):
                     raise ValueError("Bạn muốn xem lớp nào? " + ", ".join(u["classes"]))
-                decision = studio.route(prompt, u, registry, retrieve, mode)
+                decision = studio.route(prompt, u, registry, optimized.route)
                 p.permit(
                     decision["retrieved"]
                     and set(decision["retrieved"]) <= registry.keys()
@@ -210,7 +217,7 @@ def pipeline(action, u, body, start, retrieve: model.Retriever = hybrid, *, prog
                 if followup:
                     route.update(source="rule", selected=selected[0])
                     return {"tool": selected[0], "arguments": followup[1]}
-                if v2 and provider != "mock":
+                if provider != "mock":
                     key = optimized.cache_key(prompt, u, provider, selected)
                     cached = optimized.lookup(key)
                     if cached:
@@ -239,9 +246,9 @@ def pipeline(action, u, body, start, retrieve: model.Retriever = hybrid, *, prog
                     route["attempts"] = attempt + 1
                     try:
                         name, args, usage = model.remote(
-                            prompt, u, tools, provider, usage, *([True] if v2 else [])
+                            prompt, u, tools, provider, usage
                         )
-                        if v2 and not attempt and usage and name in selected:
+                        if not attempt and usage and name in selected:
                             # Only retry a billed model response. Revalidate the result in the normal pipeline.
                             draft = optimized.expand(name, args, u)
                             candidate = p.Query.model_validate(draft, context=u)
@@ -252,7 +259,7 @@ def pipeline(action, u, body, start, retrieve: model.Retriever = hybrid, *, prog
                     except p.Denied:
                         raise
                     except ValueError:
-                        if not v2 or attempt or not usage:
+                        if attempt or not usage:
                             raise
                         # Only server-derived identifiers go into the repair prompt.
                         scope = route.get("coverage") or constraints
@@ -274,7 +281,7 @@ def pipeline(action, u, body, start, retrieve: model.Retriever = hybrid, *, prog
                 route["selected"] = call["tool"]
             p.permit(call["tool"] in selected)
             raw = call["arguments"]
-            if v2 and route["source"] in ("model", "cache"):
+            if route["source"] in ("model", "cache"):
                 raw = optimized.expand(call["tool"], raw, u)
             p.permit(
                 call["tool"] in selected
@@ -319,7 +326,10 @@ def pipeline(action, u, body, start, retrieve: model.Retriever = hybrid, *, prog
             def compile_query():
                 nonlocal stmt, compiled
                 stmt = compiler.build(
-                    plan, studio.resolver(q.dataset, u), remember=remember, student=student
+                    plan,
+                    studio.resolver(q.dataset, u),
+                    remember=remember,
+                    student=student,
                 )
                 compiled = compiler.render(stmt)
                 return str(compiled)
@@ -328,13 +338,16 @@ def pipeline(action, u, body, start, retrieve: model.Retriever = hybrid, *, prog
             step(9, compile_query)
             step(
                 10,
-                lambda: {**compiled.params, "context_student": "[ngữ cảnh]"}
-                if student is not None else compiled.params,
+                lambda: (
+                    {**compiled.params, "context_student": "[ngữ cảnh]"}
+                    if student is not None
+                    else compiled.params
+                ),
             )
             if action != "compile":
                 rows = step(11, lambda: executor.execute(stmt))
                 if action == "natural":
-                    context = conversation.capture(u, q, rows)
+                    context = conversation.capture(u, q, rows, thread, token)
                     if context:
                         result["context"] = context
                     route["executed"] = "query_" + q.dataset
@@ -375,6 +388,35 @@ def pipeline(action, u, body, start, retrieve: model.Retriever = hybrid, *, prog
     return JSONResponse(jsonable_encoder(result, exclude_unset=True), status_code=code)
 
 
+def client_result(response, user):
+    if user["id"] == "admin":
+        return response
+    data = json.loads(response.body)
+    public = {
+        k: data[k] for k in ("rows", "context", "answer", "error", "ms") if k in data
+    }
+    if "rows" in data:
+        query = data["stages"][4]["output"]
+        public["display"] = {
+            k: query[k]
+            for k in (
+                "operation",
+                "dataset",
+                "period",
+                "scope",
+                "class_name",
+                "subject",
+                "metric",
+                "group_by",
+                "order_by",
+            )
+            if k in query
+        }
+        public["display"]["filters"] = bool(query.get("filters"))
+        public["contextual"] = data["routing"].get("contextual", False)
+    return JSONResponse(public, status_code=response.status_code)
+
+
 async def stream_chat(user, body, start):
     # Only stage numbers are public while work is in progress. The final event
     # uses the same sanitized result and status as the non-streaming endpoint.
@@ -389,7 +431,10 @@ async def stream_chat(user, body, start):
             response = await run_in_threadpool(
                 pipeline, "natural", user, body, start, progress=progress
             )
-            events.put_nowait({"status": response.status_code, "result": json.loads(response.body)})
+            response = client_result(response, user)
+            events.put_nowait(
+                {"status": response.status_code, "result": json.loads(response.body)}
+            )
         finally:
             events.put_nowait(None)
 
@@ -409,6 +454,8 @@ async def query(action: str, user: str, request: Request, stream: bool = False):
     u = identity(user)
     if action not in ("natural", "validate", "compile", "execute"):
         raise HTTPException(404)
+    if action != "natural":
+        studio.admin(user)
     body = bytearray()
     async for chunk in request.stream():
         if len(body) + len(chunk) > 16384:
@@ -416,10 +463,12 @@ async def query(action: str, user: str, request: Request, stream: bool = False):
         body.extend(chunk)
     if stream and action == "natural":
         return StreamingResponse(
-            stream_chat(u, body, start), media_type="application/x-ndjson",
+            stream_chat(u, body, start),
+            media_type="application/x-ndjson",
             headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
         )
-    return await run_in_threadpool(pipeline, action, u, body, start)
+    response = await run_in_threadpool(pipeline, action, u, body, start)
+    return client_result(response, u)
 
 
 if DIST.is_dir():

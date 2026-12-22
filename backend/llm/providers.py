@@ -1,7 +1,6 @@
 import json
 import os
 import re
-from typing import Protocol
 
 import httpx
 
@@ -56,10 +55,17 @@ def samples(u):
             )
     if len(u["classes"]) > 1:
         for i, (question, spec) in enumerate(result):
-            if spec["dataset"] in u.get("published", {}):
+            if "từng lớp" not in question.lower():
+                room = u["classes"][0]
+                if "lớp tôi" in question.lower():
+                    question = question.replace("lớp tôi", "lớp " + room).replace(
+                        "Lớp tôi", "Lớp " + room
+                    )
+                else:
+                    question = f"Lớp {room}, " + question[0].lower() + question[1:]
                 result[i] = (
-                    question.replace("lớp tôi", "lớp " + u["classes"][0]),
-                    dict(spec, scope="selected_class", class_name=u["classes"][0]),
+                    question,
+                    dict(spec, scope="selected_class", class_name=room),
                 )
     return result
 
@@ -109,14 +115,6 @@ def registry(u):
     return tools
 
 
-class Retriever(Protocol):
-    def __call__(self, prompt: str, tools: dict) -> dict: ...
-
-
-def select_all(prompt, tools):
-    return dict(retrieved=list(tools), method="Tất cả công cụ được phép")
-
-
 def mock(prompt, u):
     normalize = lambda s: " ".join(s.lower().split()).rstrip(".?")
     if asks_lowest_average(normalize(prompt)) or normalize(prompt) in (
@@ -141,7 +139,7 @@ def mock(prompt, u):
     )
 
 
-def remote(prompt, u, tools, provider, usage, compact=False):
+def remote(prompt, u, tools, provider, usage):
     p.require(
         provider == os.getenv("LLM_PROVIDER") and os.getenv("LLM_MODEL"),
         "Chưa cấu hình mô hình trong .env.",
@@ -154,63 +152,16 @@ def remote(prompt, u, tools, provider, usage, compact=False):
     headers = {}
     if os.getenv("LLM_API_KEY"):
         headers["Authorization"] = "Bearer " + os.environ["LLM_API_KEY"]
-    functions = [
-        dict(
-            type="function",
-            function=dict(
-                name=k,
-                description=t["description"]
-                + " Ví dụ: "
-                + " / ".join(t["examples"][:2]),
-                parameters=t["parameters"],
-            ),
-        )
-        for k, t in tools.items()
-    ]
-    instructions = (
-        "Chỉ gọi một công cụ bằng JSON. Không tạo SQL. Mặc định current_semester. list cần fields. avg/min/max/sum cần metric. Điểm môn cần subject trong từng điều kiện và ở gốc nếu chọn cột điểm. Điểm từng môn dùng group_by [subject]. Nếu thiếu lớp và có nhiều lớp, yêu cầu làm rõ bằng lời. Lớp: "
-        + str(u["classes"])
-        + "\nChỉ truyền những khóa cần thiết. class_name chỉ được phép khi scope=selected_class. "
-        "Chỉ list mới có fields. Chỉ avg, min, max, sum mới có metric. "
-        "count và grouped_count tuyệt đối bỏ fields, metric và subject ở gốc. "
-        "Môn trong bộ lọc chỉ nằm trong điều kiện tương ứng. "
-        "Chỉ dùng subject ở gốc nếu fields chứa subject_average hoặc metric là subject_average và không nhóm theo môn. "
-        "Ví dụ đếm học sinh có điểm Toán dưới 6 trong phạm vi mặc định, dùng đúng cấu trúc này: "
-        + json.dumps(
-            dict(
-                dataset=p.P,
-                operation="count",
-                scope=u["scopes"][0],
-                period="current_semester",
-                filters=dict(
-                    logic="AND",
-                    conditions=[
-                        dict(field=p.GRADE, subject="math", operator="lt", value=6)
-                    ],
-                ),
-            )
-        )
-    )
-    if p.OVERALL in p.metadata(u, p.P):
-        instructions += (
-            " Nếu hỏi điểm trung bình của học sinh mà không nêu môn, dùng overall_average, không có subject. "
-            "Ai có điểm trung bình thấp nhất: operation=list, fields=[student_name,overall_average], "
-            "order_by=[{field:overall_average,direction:asc}], limit=1, lọc overall_average is_not_null. "
-            "Cao nhất dùng desc. Không dùng min/max khi cần tên học sinh."
-        )
-    if any(t.get("coverage") for t in tools.values()):
-        instructions += " Dùng cùng một công cụ dataset mở rộng cho cả chỉ số nghiệp vụ và điều kiện học tập, chuyên cần. Giữ mọi điều kiện. Hỏi số người dùng count."
-    if compact:
-        from backend.llm.optimized import contract
+    from backend.llm.optimized import contract
 
-        functions, instructions = contract(u, tools)
-        hint = next((t["repair"] for t in tools.values() if "repair" in t), None)
-        if hint:
-            instructions += (
-                " Lần trước sai cấu trúc hoặc thiếu điều kiện. "
-                + hint
-                + " Đọc lại câu hỏi và gọi đúng một hàm. Không đổi phạm vi hay phép tính."
-            )
+    functions, instructions = contract(u, tools)
+    hint = next((t["repair"] for t in tools.values() if "repair" in t), None)
+    if hint:
+        instructions += (
+            " Lần trước sai cấu trúc hoặc thiếu điều kiện. "
+            + hint
+            + " Đọc lại câu hỏi và gọi đúng một hàm. Không đổi phạm vi hay phép tính."
+        )
     try:
         response = httpx.post(
             base.rstrip("/") + "/chat/completions",

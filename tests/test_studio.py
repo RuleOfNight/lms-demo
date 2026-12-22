@@ -1,5 +1,6 @@
 import json
 import sqlite3
+import time
 
 import pytest
 from fastapi.testclient import TestClient
@@ -51,12 +52,12 @@ def transition(item, action="publish", status=200):
 
 
 def query(q, user="home1", status=200):
-    r = client.post(
-        "/api/query/" + ("natural" if "prompt" in q else "execute") + "?user=" + user,
-        json=q,
+    r = main.pipeline(
+        "natural" if "prompt" in q else "execute", main.identity(user),
+        json.dumps(q).encode(), time.perf_counter(),
     )
-    assert r.status_code == status, r.text[:500]
-    return r.json()
+    assert r.status_code == status, r.body[:500]
+    return json.loads(r.body)
 
 
 def test_lifecycle(sandbox):
@@ -100,12 +101,11 @@ def test_lifecycle(sandbox):
     query(dict(q, metric="value"), status=422)
     query(dict(q, metric="absence_count"), status=422)
     for u in ["admin", "home1"]:
-        for prompt, spec in main.examples(u):
+        for prompt, spec in main.model.samples(main.identity(u)):
             if spec["dataset"] == "tuition":
-                for mode in ("baseline", "hybrid", "optimized"):
-                    out = query({"prompt": prompt, "provider": "mock", "mode": mode}, u)
-                    assert out["routing"]["executed"] == "query_tuition"
-                    assert out["rows"] == query(spec, u)["rows"]
+                out = query({"prompt": prompt, "provider": "mock"}, u)
+                assert out["routing"]["executed"] == "query_tuition"
+                assert out["rows"] == query(spec, u)["rows"]
     transition(live, "withdraw")
     query(q, status=422)
     assert "query_tuition" not in main.tools("home1")
@@ -259,10 +259,9 @@ def test_preflight_before_paid_call(sandbox, monkeypatch):
         ("home2", "Tổng tiền học trường THPT Nam Việt"),
         ("math", "10A2 có ai bị điểm Anh văn thấp?"),
     ]:
-        for mode in ("baseline", "hybrid", "optimized"):
-            out = query(dict(prompt=prompt, mode=mode, provider="openai"), user, 403)
-            assert out["stages"][3]["status"] == out["stages"][10]["status"] == "skip"
-            assert out["cost"]["usd"] == 0
+        out = query(dict(prompt=prompt, provider="openai"), user, 403)
+        assert out["stages"][3]["status"] == out["stages"][10]["status"] == "skip"
+        assert out["cost"]["usd"] == 0
 
 
 @pytest.mark.parametrize("repair", ["invalid", "missing", "fails"])
@@ -272,7 +271,7 @@ def test_paid_retry(monkeypatch, repair):
     optimized.cache.clear()
     calls = []
 
-    def remote(prompt, u, tools, provider, usage, compact):
+    def remote(prompt, u, tools, provider, usage):
         calls.append(len(calls))
         usage.update(prompt_tokens=120, completion_tokens=31, total_tokens=151)
         if len(calls) == 1:
