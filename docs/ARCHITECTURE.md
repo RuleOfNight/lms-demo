@@ -13,6 +13,12 @@
 
 GET /api/health và /api/demo/users công khai trong bản mẫu. GET /api/tools, /api/catalog, /api/examples cần tham số user. POST /api/query/natural?user=home1 nhận {"prompt":"…","provider":"mock"}. Thay natural bằng validate, compile hoặc execute để gửi trực tiếp đối tượng DSL. Validate dừng sau kế hoạch. Compile chỉ tạo câu lệnh và tham số. Execute luôn kiểm tra lại từ đầu. Mã 403 từ chối quyền, 422 báo truy vấn sai, 413 báo quá dài.
 
+## Tiến trình trực tiếp
+
+Giao diện chat gọi `POST /api/query/natural?user=home1&stream=true` và đọc từng dòng NDJSON. Khi bắt đầu một bước, máy chủ gửi số bước, ví dụ `{"stage":4}`. Dòng cuối chứa `status` và `result` tương ứng với mã HTTP và nội dung của API thông thường. Nếu kết nối đã mở, lỗi truy vấn được trả trong dòng cuối. Lỗi trước khi mở luồng dùng HTTP và JSON như cũ.
+
+Trình duyệt hiển thị dần văn bản trong `result.answer` sau khi có kết quả đã kiểm tra quyền. Thời gian hiển thị trên mỗi lượt là thời gian xử lý tại máy chủ, không gồm hiệu ứng gõ chữ. Bỏ tham số `stream` để nhận một phản hồi JSON như trước.
+
 ## Ngữ cảnh hội thoại
 
 Nếu phản hồi có `context`, gửi mã này cùng `prompt` ở lượt natural tiếp theo. Khi cần xác định vị trí trong danh sách, API trả 422 kèm câu hỏi làm rõ và mã mới để dùng cho câu trả lời như “bạn thứ 2”. Khi truy vấn mới thành công mà không có mã, bỏ mã cũ. JSON thủ công không dùng mã hội thoại.

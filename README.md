@@ -56,7 +56,11 @@ Kiểm tra `/api/health` trả `"ready": true`, chọn mô phỏng và chạy c�
 
 ## Dùng thử
 
-Trong **Trò chuyện**, nhập câu hỏi hoặc chọn câu mẫu rồi nhấn **Gửi** hay Enter. Shift + Enter để xuống dòng. Chế độ ngoại tuyến hỗ trợ câu mẫu và hỏi tiếp. Dùng **Xem bảng dữ liệu** để đối chiếu kết quả mới nhất. Chuyển sang **JSON thủ công** để chạy truy vấn độc lập, kiểm tra, biên dịch và xem SQL.
+Màn hình chính mở thẳng vào chat. Nhập câu hỏi hoặc chọn **Câu mẫu**, sau đó nhấn mũi tên gửi hay Enter. Shift + Enter để xuống dòng. Chế độ ngoại tuyến hỗ trợ câu mẫu và hỏi tiếp.
+
+Khi chờ, giao diện hiển thị bước xử lý do máy chủ gửi. **Dừng chờ** ngắt kết nối ở trình duyệt và khôi phục câu hỏi. Yêu cầu đã gửi đến nhà cung cấp vẫn có thể hoàn tất và tính phí. Khi chữ đang hiện dần, nhấn **Hiện toàn bộ** để đọc ngay. Nếu thiết bị bật giảm chuyển động, câu trả lời hiện ngay từ đầu.
+
+Bấm vào thời gian xử lý dưới tên LMS AI để mở danh sách các bước đã hoàn thành. **Xem bảng dữ liệu** mở kết quả mới nhất. **Bảng điều khiển** có phần so sánh chế độ, 12 bước chi tiết, Dataset V5 và **JSON thủ công**. Bấm **Mở chat** để quay lại hội thoại.
 
 API trả thêm `answer` cùng `rows` sau khi thực thi. [Bước tạo câu trả lời](backend/query/answer.py) diễn đạt kết quả bằng tiếng Việt theo mẫu, không gọi thêm mô hình. Chat và bảng hiển thị điểm với hai chữ số sau dấu phẩy. Dữ liệu trong `rows`, điều kiện lọc và thứ tự xếp hạng vẫn dùng giá trị gốc.
 

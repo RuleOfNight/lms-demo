@@ -1,3 +1,4 @@
+import asyncio
 import json
 import math
 import os
@@ -6,7 +7,7 @@ import time
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import ValidationError
 from starlette.concurrency import run_in_threadpool
@@ -83,7 +84,7 @@ def examples(user: str):
     return model.samples(identity(user))
 
 
-def pipeline(action, u, body, start, retrieve: model.Retriever = hybrid):
+def pipeline(action, u, body, start, retrieve: model.Retriever = hybrid, *, progress=None):
     stages = [dict(status="skip") for _ in range(12)]
     result = dict(stages=stages, provider="manual")
     paid = False
@@ -92,6 +93,8 @@ def pipeline(action, u, body, start, retrieve: model.Retriever = hybrid):
 
     def step(n, fn):
         nonlocal index
+        if progress:
+            progress(n)
         index = n - 1
         stamp = time.perf_counter()
         try:
@@ -372,8 +375,36 @@ def pipeline(action, u, body, start, retrieve: model.Retriever = hybrid):
     return JSONResponse(jsonable_encoder(result, exclude_unset=True), status_code=code)
 
 
+async def stream_chat(user, body, start):
+    # Only stage numbers are public while work is in progress. The final event
+    # uses the same sanitized result and status as the non-streaming endpoint.
+    loop = asyncio.get_running_loop()
+    events = asyncio.Queue()
+
+    def progress(n):
+        loop.call_soon_threadsafe(events.put_nowait, {"stage": n})
+
+    async def run():
+        try:
+            response = await run_in_threadpool(
+                pipeline, "natural", user, body, start, progress=progress
+            )
+            events.put_nowait({"status": response.status_code, "result": json.loads(response.body)})
+        finally:
+            events.put_nowait(None)
+
+    task = asyncio.create_task(run())
+    try:
+        while (event := await events.get()) is not None:
+            yield json.dumps(event, ensure_ascii=False) + "\n"
+        await task
+    finally:
+        if not task.done():
+            task.cancel()
+
+
 @app.post("/api/query/{action}")
-async def query(action: str, user: str, request: Request):
+async def query(action: str, user: str, request: Request, stream: bool = False):
     start = time.perf_counter()
     u = identity(user)
     if action not in ("natural", "validate", "compile", "execute"):
@@ -383,6 +414,11 @@ async def query(action: str, user: str, request: Request):
         if len(body) + len(chunk) > 16384:
             raise HTTPException(413, "Yêu cầu quá dài.")
         body.extend(chunk)
+    if stream and action == "natural":
+        return StreamingResponse(
+            stream_chat(u, body, start), media_type="application/x-ndjson",
+            headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
+        )
     return await run_in_threadpool(pipeline, action, u, body, start)
 
 

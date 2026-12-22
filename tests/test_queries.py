@@ -1,3 +1,4 @@
+import json
 import sqlite3
 from collections import Counter
 from statistics import mean
@@ -149,6 +150,28 @@ def test_chat_answers():
     assert "chưa có dữ liệu" in post(missing)["answer"]
     assert "answer" not in post(examples[0][1], "compile")
     assert "answer" not in post(examples[0][1], user="math", status=403)
+
+
+def test_chat_stream():
+    def send(prompt, context=None):
+        response = client.post(
+            "/api/query/natural?user=home1&stream=true",
+            json={"prompt": prompt, "provider": "mock", "context": context},
+        )
+        assert response.headers["content-type"].startswith("application/x-ndjson")
+        events = [json.loads(line) for line in response.iter_lines()]
+        final = events.pop()
+        assert events == [{"stage": i + 1} for i in range(len(events))]
+        return len(events), final["status"], final["result"]
+
+    count, status, first = send(examples[18][0])
+    assert (count, status) == (12, 200)
+    assert first["rows"] == post(examples[18][1])["rows"]
+    _, status, followup = send("Điểm Toán của bạn ấy?", first["context"])
+    assert status == 200 and "3,00 điểm" in followup["answer"]
+    count, status, denied = send("Điểm Toán lớp 10A2?")
+    assert (count, status) == (3, 403)
+    assert "rows" not in denied and denied["error"]
 
 
 def chat(prompt, previous=None, user="home1", status=200, provider="mock", mode="optimized"):
