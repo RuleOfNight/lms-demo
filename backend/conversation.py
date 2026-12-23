@@ -130,6 +130,44 @@ def capture(user, query, rows, thread=None, previous=None):
         forget(user, thread)
 
 
+def suggest(user, query):
+    """The next question to offer. Each one is answered by resolve() below."""
+    if query.dataset not in p.datasets:
+        return None
+    past = query.period != "current_semester"
+    earlier = None if past or len(user["periods"]) < 2 else "Còn học kỳ trước?"
+    seen = {c.subject or c.field for c in p.leaves(query.filters)}
+    if query.subject:
+        seen.add(query.subject)
+    grades = [s for s in ("math", "literature", "english") if s in user["subjects"]]
+
+    def following(choices):
+        last = max((i for i, x in enumerate(choices) if x in seen), default=-1)
+        return choices[last + 1] if last + 1 < len(choices) else None
+
+    if query.operation != "list":
+        subjects = seen & p.subjects.keys()
+        if len(subjects) == 1 and (subject := following(grades)):
+            return f"Còn môn {p.subjects[subject]}?"
+        return earlier
+    if p.NAME not in query.fields:
+        return None
+    seen.update(query.fields)
+    available = p.metadata(user, p.P)
+    target = following(grades + [x for x in (p.BEH, p.ABS) if x in available])
+    who = "bạn ấy" if query.limit == 1 else "bạn thứ 1"
+    if target == p.ABS:
+        return f"{who[0].upper() + who[1:]} nghỉ mấy buổi?"
+    if target:
+        name = "văn minh" if target == p.BEH else p.subjects[target]
+        return f"Điểm {name} của {who}?"
+    if query.limit == 1:
+        return earlier
+    if grades and not past and earlier:
+        return f"Điểm {p.subjects[grades[0]]} học kỳ trước của {who}?"
+    return None
+
+
 REFERENCE = re.compile(
     r"\b(?:ban|em|hoc sinh|hs|nguoi) (?:ay|do|nay|vua roi|vua neu|dau tien|thu|so)\b"
 )

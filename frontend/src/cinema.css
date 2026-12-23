@@ -312,6 +312,15 @@
 }
 
 /* Composer */
+.fillHint {
+  flex: none;
+  padding: 3px 9px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+}
 .cinema .composerBox {
   flex: none;
   position: relative;
@@ -341,6 +350,7 @@
 }
 .cinema .composer::placeholder {
   color: var(--muted);
+  opacity: 0.8;
 }
 .cinema .chatContext {
   margin: 0 0 8px 4px;
@@ -446,7 +456,7 @@
   justify-content: flex-start;
 }
 .settingsDialog {
-  width: min(92%, 400px);
+  width: min(92%, 460px);
 }
 .settingsDialog > div {
   display: grid;

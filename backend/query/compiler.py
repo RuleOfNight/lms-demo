@@ -1,42 +1,105 @@
-from sqlalchemy import and_, bindparam, distinct, func, or_, select, true
+from sqlalchemy import (
+    BigInteger,
+    and_,
+    bindparam,
+    cast,
+    distinct,
+    func,
+    or_,
+    select,
+    true,
+)
 from sqlalchemy.dialects.sqlite import dialect
 
 from backend import policy as p
 from backend.storage import db
 
 
-def expression(field, subject=None):
-    e = db.enrollment.c
+class Joins:
+    """One value per enrollment, joined once and limited to the allowed classes.
+
+    ClickHouse cannot run a subquery per student, and it reads the right side of
+    a join in full. Both databases use this same shape.
+    """
+
+    def __init__(self, plan):
+        self.sources = {}
+        e = db.enrollment.alias("scope_enrollment")
+        room = db.room.alias("scope_class")
+        self.scope = (
+            select(e.c.id)
+            .select_from(e.join(room, room.c.id == e.c.room))
+            .where(
+                room.c.school == plan.school,
+                room.c.name.in_(plan.rooms),
+                e.c.term == plan.term,
+            )
+            .correlate(None)
+        )
+
+    def add(self, name, link, columns, *where, total=False, match=None):
+        if name not in self.sources:
+            stmt = select(link.label("link"), *columns).where(
+                link.in_(self.scope), *where
+            )
+            source = (stmt.group_by(link) if total else stmt).subquery(name)
+            on = source.c.link == db.enrollment.c.id
+            if match is not None:
+                on = and_(on, match(source.c))
+            self.sources[name] = source, on
+        return self.sources[name][0].c
+
+    def attach(self, source):
+        for joined, on in self.sources.values():
+            source = source.outerjoin(joined, on)
+        return source
+
+
+def expression(joins, field, subject=None):
     if field == p.NAME:
         return db.student.c.name
     if field == p.CLASS:
         return db.room.c.name
     if field == "subject":
         return db.subject.c.code
+    g = db.grade.c
     if field == p.OVERALL:
-        g = db.grade.c
-        return (
-            select(func.avg(g.score))
-            .where(g.enrollment == e.id, g.subject.in_(range(1, len(db.subjects) + 1)))
-            .scalar_subquery()
-        )
+        return joins.add(
+            "overall",
+            g.enrollment,
+            [func.avg(g.score).label("score")],
+            g.subject.in_(range(1, len(db.subjects) + 1)),
+            total=True,
+        ).score
+    if field == p.GRADE and subject:
+        code = list(db.subjects).index(subject) + 1
+        return joins.add(
+            "grade_" + subject, g.enrollment, [g.score], g.subject == code
+        ).score
     if field == p.GRADE:
-        g = db.grade.c
-        code = list(db.subjects).index(subject) + 1 if subject else db.subject.c.id
-        return (
-            select(g.score)
-            .where(g.enrollment == e.id, g.subject == code)
-            .correlate(db.enrollment, db.subject)
-            .scalar_subquery()
-        )
+        return joins.add(
+            "grade_each",
+            g.enrollment,
+            [g.subject.label("subject_id"), g.score],
+            match=lambda c: c.subject_id == db.subject.c.id,
+        ).score
     if field == p.BEH:
         b = db.behavior.c
-        return select(b.score).where(b.enrollment == e.id).scalar_subquery()
+        return joins.add("conduct", b.enrollment, [b.score]).score
     t = {p.FB: db.feedback, p.LATE: db.attendance, p.ABS: db.attendance}[field]
-    stmt = select(func.count()).select_from(t).where(t.c.enrollment == e.id)
-    if field != p.FB:
-        stmt = stmt.where(t.c.kind == ("late" if field == p.LATE else "absent"))
-    return stmt.scalar_subquery()
+    where = (
+        [] if field == p.FB else [t.c.kind == ("late" if field == p.LATE else "absent")]
+    )
+    total = joins.add(
+        "total_" + field,
+        t.c.enrollment,
+        # ClickHouse counts are unsigned and do not mix with signed parameters.
+        [cast(func.count(), BigInteger).label("total")],
+        *where,
+        total=True,
+    ).total
+    # A student without any record has no joined row, which means zero.
+    return func.coalesce(total, 0)
 
 
 def predicate(node, resolve):
@@ -61,9 +124,41 @@ def predicate(node, resolve):
     }[node.operator]()
 
 
-def build(plan: p.Plan, resolve=expression, *, remember=False, student=None):
-    # Studio truyền hàm resolve để ánh xạ cả trường mới như học phí sang biểu thức SQL.
+def filter_columns(q):
+    # Chỉ số dùng để lọc nhưng chưa có trong kết quả, để bảng cho thấy vì sao có tên.
+    found = dict.fromkeys(
+        (c.field, c.subject)
+        for c in p.leaves(q.filters)
+        if c.field not in (p.NAME, p.CLASS)
+        and not c.operator.startswith("is_")
+        and not (c.field in q.fields and c.subject in (None, q.subject))
+    )
+    return list(found)[:6]
+
+
+def take_details(q, rows):
+    """Move display-only values out of the rows, which keep the requested shape."""
+    names = [row[p.NAME] for row in rows]
+    columns = filter_columns(q)
+    details = {
+        "columns": [dict(field=field, subject=subject) for field, subject in columns],
+        "values": [
+            [row.pop(f"_filter{i}") for i in range(len(columns))] for row in rows
+        ],
+    }
+    if len(set(names)) < len(names):
+        details["codes"] = [f"HS{row['_student']:04d}" for row in rows]
+    return details
+
+
+def build(plan: p.Plan, resolver=expression, *, remember=False, student=None):
+    # Studio truyền resolver để ánh xạ cả trường mới như học phí sang biểu thức SQL.
     q = plan.query
+    joins = Joins(plan)
+
+    def resolve(field, subject=None):
+        return resolver(joins, field, subject)
+
     e = db.enrollment
     source = e.join(db.student).join(db.room)
     mandatory = [
@@ -78,21 +173,29 @@ def build(plan: p.Plan, resolve=expression, *, remember=False, student=None):
     if remember:
         columns["_student"] = e.c.student.label("_student")
         columns["_room"] = db.room.c.name.label("_room")
+        for i, (field, subject) in enumerate(filter_columns(q)):
+            columns[f"_filter{i}"] = resolve(field, subject).label(f"_filter{i}")
     if student is not None:
         mandatory.append(e.c.student == bindparam("context_student", student))
     if not q.fields:
+        # nullif keeps the metric nullable, so that ClickHouse returns NULL rather
+        # than 0 when no student matches. No metric is ever -1.
         value = (
             func.count(distinct(e.c.student))
             if not q.metric
             else {"avg": func.avg, "min": func.min, "max": func.max, "sum": func.sum}[
                 q.operation
-            ](resolve(q.metric, q.subject))
+            ](func.nullif(resolve(q.metric, q.subject), -1))
         )
         columns["value"] = value.label("value")
+    # Dựng bộ lọc trước để biết đủ các bảng cần nối.
+    filters = [predicate(q.filters, resolve)] if q.filters else []
     # Luôn áp phạm vi của Plan trước. Bộ lọc của AI nối bằng AND, kể cả khi chứa OR.
-    stmt = select(*columns.values()).select_from(source).where(*mandatory)
-    if q.filters:
-        stmt = stmt.where(predicate(q.filters, resolve))
+    stmt = (
+        select(*columns.values())
+        .select_from(joins.attach(source))
+        .where(*mandatory, *filters)
+    )
     for k in q.group_by:
         stmt = stmt.group_by(columns[k])
     for order in q.order_by:

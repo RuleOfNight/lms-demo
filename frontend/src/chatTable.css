@@ -154,6 +154,16 @@
   .scoreValue .meter {
     width: 44px;
   }
+  /* With several columns, the numbers matter more than their bars. */
+  .chatTable.wide .meter {
+    display: none;
+  }
+  .chatTable.wide :is(td, th) {
+    padding-inline: 6px;
+  }
+  .chatTable.wide th {
+    min-width: 0;
+  }
   .chatTable th {
     white-space: normal;
     min-width: 76px;

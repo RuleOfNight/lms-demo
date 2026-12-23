@@ -1,11 +1,17 @@
 import { memo, useEffect, useRef, useState } from "react";
 import "./scene.css";
 
-export const scenes = [
+// Scenes that share the painted sky below, in the order of its weights.
+const skies = [
   { id: "day", name: "Ban ngày", light: true },
   { id: "night", name: "Ban đêm", light: false },
   { id: "aurora", name: "Cực quang tối", light: false },
   { id: "dawn", name: "Cực quang sáng", light: true },
+] as const;
+export const scenes = [
+  { id: "paper", name: "Tối giản", light: true },
+  { id: "blast", name: "Bùng nổ", light: false },
+  ...skies,
 ] as const;
 export type SceneId = (typeof scenes)[number]["id"];
 
@@ -363,7 +369,7 @@ export const Scene = memo(function Scene({
       return;
     }
     const still = matchMedia("(prefers-reduced-motion: reduce)");
-    const weights: number[] = scenes.map((s) =>
+    const weights: number[] = skies.map((s) =>
       s.id === target.current.scene ? 1 : 0,
     );
     let frame = 0,
@@ -396,7 +402,7 @@ export const Scene = memo(function Scene({
       const quiet = still.matches || frozen;
       if (!quiet) clock += seconds;
       let settled = true;
-      scenes.forEach((s, i) => {
+      skies.forEach((s, i) => {
         const goal = s.id === target.current.scene ? 1 : 0;
         const step = quiet ? 1 : seconds / 0.9;
         weights[i] += Math.max(-step, Math.min(step, goal - weights[i]));

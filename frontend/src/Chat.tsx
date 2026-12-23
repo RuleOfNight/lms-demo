@@ -15,25 +15,23 @@ export type Turn = {
   reply: string;
   failed?: boolean;
   ms?: number;
-  activity?: string;
   log?: LogEntry[];
   operation?: string;
+  suggestion?: string;
   table?: TableData;
 };
-export const phases = [
-  "Đang đọc câu hỏi",
-  "Đang kiểm tra phạm vi",
-  "Đang chọn nguồn dữ liệu",
-  "Đang phân tích câu hỏi",
-  "Đang kiểm tra truy vấn",
-  "Đang đối chiếu điều kiện",
-  "Đang kiểm tra quyền",
-  "Đang lập kế hoạch",
-  "Đang tạo truy vấn",
-  "Đang chuẩn bị tham số",
-  "Đang tra cứu dữ liệu",
-  "Đang soạn câu trả lời",
+// The server reports 12 technical stages. People only need these four.
+const phases = [
+  { until: 6, text: "Đọc hiểu câu hỏi" },
+  { until: 7, text: "Kiểm tra quyền" },
+  { until: 11, text: "Tra cứu dữ liệu" },
+  { until: 12, text: "Soạn câu trả lời" },
 ];
+function stepLines(log: LogEntry[] = []) {
+  const last = Math.max(0, ...log.map(({ stage }) => stage));
+  const count = last ? phases.findIndex(({ until }) => last <= until) + 1 : 0;
+  return phases.slice(0, count);
+}
 
 export async function readChat<T>(
   response: Response,
@@ -93,23 +91,19 @@ function CopyAnswer({ value }: { value: string }) {
   );
 }
 
-function Progress({ turn }: { turn: Turn }) {
-  // A fast answer delivers every step at once, so its times say nothing.
-  const steps = turn.log ?? [];
-  const spread = steps.length
-    ? steps[steps.length - 1].ms - steps[0].ms > 100
-    : false;
-  const lines: { text: string; ms?: number }[] = steps.map(({ stage, ms }) => {
-    // "Đang đọc câu hỏi" becomes "Đọc câu hỏi" once the step is over.
-    const text = (phases[stage - 1] ?? "").replace("Đang ", "");
-    return {
-      text: text.charAt(0).toUpperCase() + text.slice(1),
-      ms: spread ? ms : undefined,
-    };
-  });
-  if (turn.activity) lines.push({ text: turn.activity });
-  if (turn.operation) lines.push({ text: turn.operation });
-  return <Thoughts lines={lines} total={turn.ms} />;
+// The suggestion shows as the placeholder. Tab, or this button, fills it in.
+export function FillHint({ fill }: { fill: () => void }) {
+  return (
+    <button
+      type="button"
+      className="fillHint"
+      title="Điền câu gợi ý"
+      aria-label="Điền câu gợi ý"
+      onClick={fill}
+    >
+      Tab
+    </button>
+  );
 }
 
 export function Conversation({
@@ -220,7 +214,11 @@ export function Conversation({
               <div className="question">{turn.question}</div>
               <div className={turn.failed ? "reply failed" : "reply"}>
                 <strong>LMS AI</strong>
-                <Progress turn={turn} />
+                <Thoughts
+                  title={turn.operation}
+                  lines={stepLines(turn.log)}
+                  total={turn.ms}
+                />
                 <div
                   className="answerText"
                   aria-live={typing ? "off" : "polite"}
@@ -258,9 +256,11 @@ export function Conversation({
                 live
                 lines={
                   steps.length
-                    ? steps.map(({ stage, ms }) => ({
-                        text: phases[stage - 1],
-                        ms: ms > 100 ? ms : undefined,
+                    ? stepLines(steps).map(({ text }) => ({
+                        text:
+                          "Đang " +
+                          text.charAt(0).toLowerCase() +
+                          text.slice(1),
                       }))
                     : [{ text: "Đang gửi câu hỏi" }]
                 }

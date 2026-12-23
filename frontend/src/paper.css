@@ -1,0 +1,177 @@
+/* "Tối giản": warm paper, one serif voice, no scenery. */
+[data-scene="paper"] {
+  --serif: "Newsreader Variable", Georgia, serif;
+  --bg: #faf9f5;
+  --surface: #ffffff;
+  --raised: #f1efe7;
+  --tint: #f0ede4;
+  --ink: #24231f;
+  --soft: #45433c;
+  --muted: #6d6a60;
+  --line: #e3dfd3;
+  --accent: #b1502f;
+  --accent-strong: #933f22;
+  --shade: #24231f59;
+  --rail: #f5f3ec;
+  --rail-ink: #24231f;
+  --rail-soft: #45433c;
+  --rail-muted: #6d6a60;
+  --rail-line: #e3dfd3;
+  --rail-hover: #ebe8de;
+  --rail-active: #e6e2d6;
+  --rail-action: transparent;
+  --rail-on-action: #24231f;
+}
+
+/* Sidebar */
+[data-scene="paper"] .chatRail {
+  box-shadow: none;
+  backdrop-filter: none;
+  border-right: 1px solid var(--rail-line);
+}
+[data-scene="paper"] .wordmark {
+  font-family: var(--serif);
+  font-size: 23px;
+  font-weight: 550;
+  letter-spacing: -0.01em;
+}
+[data-scene="paper"] .chatRail .createThread {
+  padding: 9px 8px;
+  font-size: 14px;
+  font-weight: 500;
+  border-radius: 8px;
+}
+[data-scene="paper"] .chatRail .createThread:hover:enabled {
+  background: var(--rail-hover);
+  filter: none;
+}
+[data-scene="paper"] .createThread svg {
+  color: var(--accent);
+}
+[data-scene="paper"] .threadSearch {
+  margin-top: 0;
+  border-color: transparent;
+}
+[data-scene="paper"] .threadSearch:focus-within {
+  border-color: var(--rail-line);
+}
+[data-scene="paper"] .selected .threadTitle span {
+  font-weight: 500;
+}
+[data-scene="paper"] .profileAvatar {
+  background: var(--ink);
+  color: var(--bg);
+  font-size: 12px;
+}
+[data-scene="paper"] .cinemaHeader button {
+  border-color: transparent;
+}
+
+/* Start screen: a question, a place to type, then three ways in. */
+[data-scene="paper"]
+  :is(.chatViewport, .composerBox, .suggestions, .disclaimer) {
+  width: min(100%, 700px);
+}
+[data-scene="paper"] .intro h1 {
+  margin: 0;
+  text-align: center;
+  font-family: var(--serif);
+  font-size: clamp(32px, 3.6vw, 44px);
+  font-weight: 400;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+[data-scene="paper"] .composerBox {
+  padding: 16px 14px 12px 18px;
+  border-radius: 20px;
+  box-shadow: 0 4px 22px #3d35200d;
+}
+[data-scene="paper"] .composerBox:focus-within {
+  border-color: #c9c3b2;
+  box-shadow: 0 4px 26px #3d35201a;
+}
+[data-scene="paper"] .composer {
+  padding: 0;
+}
+[data-scene="paper"] .allSamples {
+  border-color: transparent;
+  margin-left: -10px;
+}
+[data-scene="paper"] .primary {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+}
+[data-scene="paper"] .suggestions {
+  display: block;
+  margin-top: 22px;
+}
+[data-scene="paper"] .overview {
+  display: block;
+  margin: 0;
+}
+[data-scene="paper"] .overview li + li {
+  border-left: 0;
+  border-top: 1px solid var(--line);
+}
+[data-scene="paper"] .overview li:first-child button,
+[data-scene="paper"] .overview button {
+  display: flex;
+  gap: 14px;
+  padding: 13px 18px;
+  font-size: 15px;
+  background: none;
+  color: var(--soft);
+}
+[data-scene="paper"] .overview button:hover:enabled {
+  background: none;
+  color: var(--accent);
+}
+[data-scene="paper"] .overview button span {
+  flex: 1;
+}
+[data-scene="paper"] .overview strong {
+  min-width: 1.4em;
+  font-family: var(--serif);
+  font-size: 22px;
+  font-weight: 450;
+  color: inherit;
+}
+[data-scene="paper"] .overview button svg {
+  width: 16px;
+  height: 16px;
+  color: var(--muted);
+}
+[data-scene="paper"] .overviewNote {
+  margin: 14px 18px 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+/* Messages */
+[data-scene="paper"] .question {
+  border-radius: 16px;
+  margin-bottom: 24px;
+}
+[data-scene="paper"] .reply > strong {
+  position: absolute;
+  opacity: 0;
+}
+[data-scene="paper"] .answerText {
+  font-family: var(--serif);
+  font-size: 18.5px;
+  line-height: 1.6;
+}
+[data-scene="paper"] .exchange + .exchange {
+  margin-top: 40px;
+}
+[data-scene="paper"] .chatTable {
+  border-radius: 12px;
+}
+[data-scene="paper"] .chatTable th {
+  background: none;
+}
+[data-scene="paper"] .disclaimer {
+  justify-content: center;
+}

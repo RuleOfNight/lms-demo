@@ -55,7 +55,8 @@ def identity(user):
 @app.get("/api/health")
 def health():
     return {
-        "ready": executor.DB.is_file(),
+        "ready": executor.ready(),
+        "database": executor.database(),
         "provider": os.getenv("LLM_PROVIDER", "mock"),
     }
 
@@ -385,10 +386,13 @@ def pipeline(action, u, body, start, *, progress=None):
             )
             if action != "compile":
                 rows = step(11, lambda: executor.execute(stmt))
+                if remember and rows:
+                    result["details"] = compiler.take_details(q, rows)
                 if action == "natural":
                     context = conversation.capture(u, q, rows, thread, token)
                     if context:
                         result["context"] = context
+                        result["suggestion"] = conversation.suggest(u, q)
                     route["executed"] = "query_" + q.dataset
                     if key and route["source"] == "model":
                         optimized.remember(key, call)
@@ -417,6 +421,9 @@ def pipeline(action, u, body, start, *, progress=None):
             code = 500
         stages[index].update(status="error", error=msg)
         result["error"] = msg
+        if "context" in result:
+            # The question was clear except for which student in the list.
+            result["suggestion"] = "Bạn thứ 1"
     result["cost"] = estimate(
         result["provider"] if paid else "manual",
         result.get("usage", {}),
@@ -432,7 +439,17 @@ def client_result(response, user):
         return response
     data = json.loads(response.body)
     public = {
-        k: data[k] for k in ("rows", "context", "answer", "error", "ms") if k in data
+        k: data[k]
+        for k in (
+            "rows",
+            "details",
+            "context",
+            "suggestion",
+            "answer",
+            "error",
+            "ms",
+        )
+        if k in data
     }
     if "rows" in data:
         query = data["stages"][4]["output"]

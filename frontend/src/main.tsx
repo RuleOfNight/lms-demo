@@ -38,8 +38,16 @@ import sql from "highlight.js/lib/languages/sql";
 import json from "highlight.js/lib/languages/json";
 import "highlight.js/styles/github.css";
 import "./style.css";
-import { Conversation, readChat } from "./Chat";
-import type { TableData } from "./ChatTable";
+import { Conversation, FillHint, readChat } from "./Chat";
+import {
+  describeResult,
+  format,
+  labels,
+  type Catalog,
+  type Details,
+  type DisplayQuery,
+  type Row,
+} from "./results";
 import "./cinema.css";
 import { Sidebar } from "./Sidebar";
 import {
@@ -50,13 +58,17 @@ import {
   scenes,
   type SceneId,
 } from "./Scene";
+import { Blast } from "./Blast";
 import type { LogEntry } from "./Thoughts";
 import "@fontsource/be-vietnam-pro/400.css";
 import "@fontsource/be-vietnam-pro/500.css";
 import "@fontsource/be-vietnam-pro/600.css";
 import "@fontsource/be-vietnam-pro/700.css";
 import "@fontsource-variable/big-shoulders";
+import "@fontsource-variable/newsreader";
 import "./theme.css";
+import "./paper.css";
+import "./blast.css";
 import {
   loadThreads,
   saveThread,
@@ -82,36 +94,6 @@ const stages = [
   "Kết quả cơ sở dữ liệu",
   "Phản hồi cuối",
 ];
-const labels: Record<string, string> = {
-  student_name: "Họ và tên",
-  class_name: "Lớp",
-  behavior_score: "Điểm văn minh",
-  absence_count: "Số buổi nghỉ",
-  late_count: "Số lần muộn",
-  feedback_count: "Số nhận xét",
-  subject_average: "Điểm môn",
-  overall_average: "ĐTB chung học kỳ",
-  value: "Giá trị",
-  subject: "Môn học",
-  math: "Toán",
-  literature: "Ngữ văn",
-  english: "Tiếng Anh",
-  physics: "Vật lý",
-  chemistry: "Hóa học",
-  biology: "Sinh học",
-  history: "Lịch sử",
-  geography: "Địa lý",
-  avg: "Trung bình",
-  count: "Số học sinh",
-  min: "Nhỏ nhất",
-  max: "Lớn nhất",
-  sum: "Tổng",
-  grouped_count: "Số học sinh",
-  prompt_tokens: "Token vào",
-  completion_tokens: "Token ra",
-  total_tokens: "Tổng token",
-  cached_tokens: "Token đọc từ bộ nhớ đệm",
-};
 type User = {
   id: string;
   role: string;
@@ -124,7 +106,6 @@ type Overview = {
   room: string;
   items: { count: number; label: string; question: string }[];
 };
-type Row = Record<string, string | number | null>;
 type Route = {
   contextual?: boolean;
   source?: string;
@@ -191,21 +172,11 @@ function Routing({ route, mock }: { route: Route; mock: boolean }) {
     </section>
   );
 }
-type DisplayQuery = {
-  operation: string;
-  metric?: string;
-  subject?: string;
-  dataset: string;
-  class_name?: string;
-  period: string;
-  scope: string;
-  order_by?: { field: string; direction?: string }[];
-  group_by?: string[];
-  filters?: unknown;
-};
 type Result = {
   context?: string;
   contextual?: boolean;
+  details?: Details;
+  suggestion?: string | null;
   display?: DisplayQuery;
   answer?: string;
   routing?: Route;
@@ -249,6 +220,35 @@ function Code({ data, sql = false }: { data: unknown; sql?: boolean }) {
     </div>
   );
 }
+// Real numbers about the class. Each one opens the list behind it.
+function Counts({
+  overview,
+  busy,
+  ask,
+}: {
+  overview?: Overview;
+  busy: boolean;
+  ask: (question: string) => void;
+}) {
+  if (!overview?.items.length) return null;
+  return (
+    <ul className="overview">
+      {overview.items.map((item) => (
+        <li key={item.question}>
+          <button
+            disabled={busy || !item.count}
+            title={item.question}
+            onClick={() => ask(item.question)}
+          >
+            <strong>{item.count}</strong>
+            <span>{item.label}</span>
+            <ChevronRight />
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
 function Welcome({
   scene,
   school,
@@ -262,28 +262,20 @@ function Welcome({
   busy: boolean;
   ask: (question: string) => void;
 }) {
+  if (scene === "paper")
+    return (
+      <div className="intro">
+        <h1>
+          Bạn muốn biết gì về {overview ? `lớp ${overview.room}` : "lớp mình"}?
+        </h1>
+      </div>
+    );
   return (
     <div className="intro">
       {(scene === "aurora" || scene === "dawn") && <Halo />}
       <h1>{overview ? `Lớp ${overview.room}` : "Lớp học"}</h1>
       <p>{school ? school + ", học kỳ này. " : ""}Dữ liệu mô phỏng.</p>
-      {!!overview?.items.length && (
-        <ul className="overview">
-          {overview.items.map((item) => (
-            <li key={item.question}>
-              <button
-                disabled={busy || !item.count}
-                title={item.question}
-                onClick={() => ask(item.question)}
-              >
-                <strong>{item.count}</strong>
-                <span>{item.label}</span>
-                <ChevronRight />
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
+      <Counts overview={overview} busy={busy} ask={ask} />
     </div>
   );
 }
@@ -322,9 +314,7 @@ function App() {
   const [trial, test] = useState(
     new URLSearchParams(location.search).get("demo") || "",
   );
-  const [catalog, setCatalog] = useState<
-    Record<string, Record<string, { description: string }>>
-  >({});
+  const [catalog, setCatalog] = useState<Catalog>({});
   const [threads, setThreads] = useState<ChatThread[]>([]);
   const [activeId, setActiveId] = useState<string>();
   const [storageError, setStorageError] = useState("");
@@ -538,7 +528,9 @@ function App() {
           ? describeResult(
               data.rows,
               query,
-              !!(data.contextual || data.routing?.contextual),
+              u?.classes ?? [],
+              catalog,
+              data.details,
             )
           : undefined;
       play(!failed && !matchMedia("(prefers-reduced-motion: reduce)").matches);
@@ -559,6 +551,7 @@ function App() {
             failed,
             ms: data?.ms,
             log: steps,
+            suggestion: data?.suggestion ?? undefined,
             ...summary,
           },
         ],
@@ -662,136 +655,19 @@ function App() {
     q = trace?.[4].output,
     ok = res && !error;
   const columns = Object.keys(rows?.[0] || {});
-  const format = (x: Row[string], field?: string) =>
-    x === null
-      ? "—"
-      : typeof x === "number"
-        ? x.toLocaleString(
-            "vi-VN",
-            field &&
-              ["subject_average", "overall_average", "behavior_score"].includes(
-                field,
-              )
-              ? { minimumFractionDigits: 2, maximumFractionDigits: 2 }
-              : { maximumFractionDigits: 3 },
-          )
-        : labels[x] || x;
-  function describeResult(
-    items: Row[],
-    query: DisplayQuery,
-    contextual: boolean,
-  ): { activity: string; operation: string; table?: TableData } {
-    const room =
-      query.class_name || (u?.classes.length === 1 ? u.classes[0] : null);
-    // The table title already names the class when there is only one.
-    const fields = Object.keys(items[0] || {}).filter(
-      (key) => !(key === "class_name" && room && items[0].student_name),
-    );
-    const single = fields.length === 1 && fields[0] === "value";
-    const scope = room
-      ? "Lớp " + room
-      : query.scope === "my_school"
-        ? "Toàn trường"
-        : "Các lớp phụ trách";
-    const [year, term] = query.period.split("-");
-    const period = term
-      ? `Học kỳ ${term} · ${year}–${+year + 1}`
-      : "Học kỳ này";
-    const metric = (key: string) => (key === "value" ? query.metric : key);
-    const heading = (key: string) => {
-      if (key === "subject_average")
-        return query.subject ? "Điểm " + labels[query.subject] : "Điểm";
-      return labels[key] || catalog[query.dataset]?.[key]?.description || key;
-    };
-    const aggregate = () => {
-      if (!query.metric) return labels[query.operation];
-      if (query.metric === "subject_average" && query.operation === "avg")
-        return (
-          "Điểm trung bình" + (query.subject ? " " + labels[query.subject] : "")
-        );
-      const name = heading(query.metric);
-      return (
-        labels[query.operation] +
-        " " +
-        name.charAt(0).toLowerCase() +
-        name.slice(1)
-      );
-    };
-    const source =
-      (
-        {
-          student_performance: "kết quả học tập",
-          student_behavior: "điểm văn minh",
-          student_attendance: "dữ liệu chuyên cần",
-          teacher_feedback: "nhận xét của giáo viên",
-        } as Record<string, string>
-      )[query.dataset] || "dữ liệu";
-    const topic = query.subject
-      ? "điểm " + labels[query.subject]
-      : fields.includes("overall_average") || query.metric === "overall_average"
-        ? "điểm trung bình chung"
-        : source;
-    const activity = contextual
-      ? items.length === 1 && items[0].student_name
-        ? `Mình đã tra cứu ${topic} của ${items[0].student_name}.`
-        : `Mình đã tra lại ${topic} theo yêu cầu trước.`
-      : `Mình đã tra cứu ${topic} của ${scope.charAt(0).toLowerCase() + scope.slice(1)}.`;
-    const sort = query.order_by?.[0];
-    const group = query.group_by
-      ?.map((key) => heading(key).toLowerCase())
-      .join(", ");
-    let operation =
-      (
-        {
-          count: "Đếm học sinh",
-          grouped_count: "Đếm học sinh",
-          avg: "Tính trung bình",
-          sum: "Tính tổng",
-          min: "Tìm giá trị nhỏ nhất",
-          max: "Tìm giá trị lớn nhất",
-        } as Record<string, string>
-      )[query.operation] ||
-      (query.filters ? "Lọc theo điều kiện" : "Tra cứu theo học sinh");
-    if (group) operation += " theo " + group;
-    if (sort) {
-      const by = sort.field === "value" ? aggregate() : heading(sort.field);
-      operation = `Sắp xếp ${by.charAt(0).toLowerCase() + by.slice(1)} ${sort.direction === "desc" ? "giảm dần" : "tăng dần"}`;
-    }
-    if (!items.length) return { activity, operation };
-    const columns = fields.map((key) => ({
-      name: key === "value" ? (single ? "Kết quả" : aggregate()) : heading(key),
-      numeric: !["student_name", "class_name", "subject"].includes(key),
-    }));
-    if (single) columns.unshift({ name: "Chỉ số", numeric: false });
-    return {
-      activity,
-      operation,
-      table: {
-        title: scope + " · " + period,
-        columns,
-        rows: items.map((row) => {
-          const cells = fields.map((key) => {
-            const value = row[key];
-            const field = metric(key);
-            const max =
-              field === "behavior_score"
-                ? 100
-                : field === "subject_average" || field === "overall_average"
-                  ? 10
-                  : 0;
-            const percent =
-              typeof value === "number" && max && query.operation !== "sum"
-                ? Math.min(100, Math.max(0, (value / max) * 100))
-                : undefined;
-            const low =
-              max === 10 && percent !== undefined && Number(value) < 5;
-            return { text: format(value, field), percent, low };
-          });
-          return single ? [{ text: aggregate() }, ...cells] : cells;
-        }),
-      },
-    };
+  const suggestion =
+    manual || busy || loading || playing
+      ? undefined
+      : (turns.at(-1)?.suggestion ??
+        [...samples.slice(18), ...samples].find(
+          ([q]) => !turns.some((turn) => turn.question === q),
+        )?.[0]);
+  function fill() {
+    setPrompt(suggestion!);
+    input.current?.focus();
   }
+  // These are sample questions, so no paid model call is needed.
+  const askSample = (question: string) => run("natural", question, "mock");
   function switchView(showLab: boolean) {
     finish();
     setLab(showLab);
@@ -824,7 +700,12 @@ function App() {
       data-scene={scene}
       className={focus ? "cinema" + (rail ? " withRail" : "") : "dashboard"}
     >
-      {focus && <Scene scene={scene} calm={!welcome} />}
+      {focus && scene === "blast" && (
+        <Blast calm={!welcome} thinking={!!pending} />
+      )}
+      {focus && scene !== "blast" && scene !== "paper" && (
+        <Scene scene={scene} calm={!welcome} />
+      )}
       {focus && rail && (
         <Sidebar
           key={owner}
@@ -1070,8 +951,7 @@ function App() {
                         school={u?.school}
                         overview={overview}
                         busy={busy || loading}
-                        // These are sample questions, so no paid model call is needed.
-                        ask={(question) => run("natural", question, "mock")}
+                        ask={askSample}
                       />
                     }
                     showRows={
@@ -1120,17 +1000,31 @@ function App() {
                     placeholder={
                       manual
                         ? "Nhập JSON độc lập. Bộ lọc học sinh từ trò chuyện chỉ áp dụng trong chat."
-                        : context
-                          ? "Hỏi tiếp hoặc nhập câu hỏi mới…"
-                          : provider === "mock"
-                            ? "Chọn câu hỏi mẫu…"
-                            : "Nhập câu hỏi của bạn…"
+                        : suggestion
+                          ? suggestion
+                          : context
+                            ? "Hỏi tiếp hoặc nhập câu hỏi mới…"
+                            : provider === "mock"
+                              ? "Chọn câu hỏi mẫu…"
+                              : "Nhập câu hỏi của bạn…"
+                    }
+                    aria-description={
+                      suggestion && "Nhấn Tab để điền câu gợi ý"
                     }
                     onChange={(e) => {
                       if (manual) clear();
                       manual ? edit(e.target.value) : setPrompt(e.target.value);
                     }}
                     onKeyDown={(e) => {
+                      if (
+                        e.key === "Tab" &&
+                        !e.shiftKey &&
+                        !prompt &&
+                        suggestion
+                      ) {
+                        e.preventDefault();
+                        fill();
+                      }
                       if (
                         e.key === "Enter" &&
                         !e.nativeEvent.isComposing &&
@@ -1205,6 +1099,7 @@ function App() {
                       </>
                     )}
                     <span className="spacer" />
+                    {suggestion && !prompt && <FillHint fill={fill} />}
                     {pending || (playing && !prompt.trim()) ? (
                       <button
                         className="primary skip"
@@ -1242,7 +1137,20 @@ function App() {
                     )}
                   </footer>
                 </div>
-                {focus && welcome && (
+                {focus && welcome && scene === "paper" && (
+                  <div className="suggestions">
+                    <Counts
+                      overview={overview}
+                      busy={busy || loading}
+                      ask={askSample}
+                    />
+                    <p className="overviewNote">
+                      {u?.school ? u.school + ", học kỳ này. " : ""}Dữ liệu mô
+                      phỏng.
+                    </p>
+                  </div>
+                )}
+                {focus && welcome && scene !== "paper" && (
                   <div className="suggestions">
                     {[18, 12].map((index, i) => {
                       const sample = samples[index] || samples[i + 1];

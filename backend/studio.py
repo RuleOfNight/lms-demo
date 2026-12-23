@@ -9,7 +9,7 @@ from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import Field
-from sqlalchemy import Integer, column, inspect, select, table
+from sqlalchemy import Integer, column, inspect, table
 
 from backend import policy as p
 from backend.llm import cross
@@ -97,10 +97,21 @@ def discover(engine, version):
         return result
 
 
+@lru_cache(maxsize=1)
+def mirror():
+    return executor.schema()
+
+
+def schema_engine():
+    # Keep one engine object, because discover() caches its result by engine.
+    return mirror() if executor.database() == "clickhouse" else executor.engine
+
+
 def scan():
-    with executor.engine.connect() as conn:
+    engine = schema_engine()
+    with engine.connect() as conn:
         version = conn.exec_driver_sql("PRAGMA schema_version").scalar_one()
-    return discover(executor.engine, version)
+    return discover(engine, version)
 
 
 def valid(item, tables):
@@ -285,13 +296,12 @@ def resolver(dataset, user):
             *(column(v[0], Integer) for v in fields.values()),
         )
 
-    def resolve(key, subject=None):
+    def resolve(joins, key, subject=None):
         if key in p.owners:
-            return compiler.expression(key, subject)
-        return (
-            select(source.c[fields[key][0]])
-            .where(source.c[link] == db.enrollment.c.id)
-            .scalar_subquery()
-        )
+            return compiler.expression(joins, key, subject)
+        columns = [
+            source.c[name] for name in dict.fromkeys(v[0] for v in fields.values())
+        ]
+        return joins.add("extra_" + dataset, source.c[link], columns)[fields[key][0]]
 
     return resolve

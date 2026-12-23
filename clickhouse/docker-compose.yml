@@ -1,0 +1,20 @@
+# Local ClickHouse with mock data only. The port is open to this machine only,
+# and these demo passwords must not be reused anywhere else.
+name: lms-clickhouse
+services:
+  clickhouse:
+    image: clickhouse/clickhouse-server:25.8
+    container_name: lms-clickhouse
+    ports:
+      - "127.0.0.1:8123:8123"
+    environment:
+      CLICKHOUSE_USER: lms_admin
+      CLICKHOUSE_PASSWORD: lms-demo-admin
+      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: "1"
+    mem_limit: 2g
+    ulimits:
+      nofile: 262144
+    volumes:
+      - data:/var/lib/clickhouse
+volumes:
+  data:

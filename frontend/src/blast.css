@@ -1,0 +1,259 @@
+/* "Bùng nổ": a film opening. Everything is black until the class name detonates. */
+[data-scene="blast"] {
+  --bg: #050308;
+  --surface: #120d18;
+  --raised: #231a2c;
+  --tint: #2c1a34;
+  --ink: #fffaf2;
+  --soft: #e6dce6;
+  --muted: #b5a7b8;
+  --line: #ffffff2e;
+  --accent: #ffc814;
+  --accent-strong: #ffdc5e;
+  --on-accent: #1d1200;
+  --low: #ff8f7d;
+  --hot: linear-gradient(100deg, #ffc814, #ff5a1f 48%, #ff2a68);
+  --rail: #050308e0;
+  --rail-ink: #fffaf2;
+  --rail-soft: #ddd2dd;
+  --rail-muted: #ab9dae;
+  --rail-line: #ffffff24;
+  --rail-hover: #ffffff14;
+  --rail-active: #ffffff24;
+  --rail-action: var(--hot);
+  --rail-on-action: #1d0a00;
+}
+.blastStage,
+.blastStage canvas,
+.blastSparks {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.blastStage {
+  z-index: -1;
+  background: #050308;
+}
+.blastSparks {
+  z-index: 2;
+}
+/* Shown when the browser cannot draw the explosion. */
+.blastStage.flat {
+  background:
+    radial-gradient(circle at 42% 22%, #ff2a68b3, transparent 34%),
+    radial-gradient(circle at 60% 26%, #ff5a1fb3, transparent 32%),
+    radial-gradient(circle at 54% 46%, #4a26f0a6, transparent 36%), #050308;
+}
+.blastStage.flat.calm {
+  opacity: 0.25;
+}
+.blastStage.flat canvas,
+.blastStage.flat + .blastSparks {
+  display: none;
+}
+
+@media (min-width: 901px) {
+  /* Center the blast on the stage, not under the sidebar. */
+  [data-scene="blast"].withRail :is(.blastStage, .blastSparks) {
+    left: clamp(256px, 21vw, 300px);
+    width: calc(100% - clamp(256px, 21vw, 300px));
+  }
+  [data-scene="blast"].withRail .blastStage canvas {
+    left: 0;
+    width: 100%;
+  }
+}
+
+/* Title card */
+[data-scene="blast"] .editor {
+  container-type: inline-size;
+  scrollbar-width: none;
+}
+[data-scene="blast"] .editor.welcome .chatViewport {
+  width: 100%;
+  flex: 1 0 auto;
+  margin: 0;
+  justify-content: flex-end;
+}
+[data-scene="blast"] .welcome .conversation {
+  flex: none;
+  padding-bottom: 20px;
+}
+[data-scene="blast"] .intro {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+[data-scene="blast"] .intro h1 {
+  font-size: min(25cqw, 37vh);
+  font-weight: 900;
+  line-height: 1.02;
+  letter-spacing: -0.015em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  margin: 0;
+  color: #fff;
+  text-shadow:
+    0 0.012em 0 #0003,
+    0 0.03em 0.16em #1a001280;
+  animation:
+    titleHit 1s 0.5s cubic-bezier(0.08, 0.85, 0.2, 1) backwards,
+    shake 0.55s 0.52s linear;
+}
+[data-scene="blast"] .intro p {
+  margin: 0;
+  font-size: 16px;
+  color: var(--ink);
+  text-shadow: 0 1px 12px #000;
+  animation: rise 0.7s 1.2s ease-out backwards;
+}
+[data-scene="blast"] .overview {
+  width: min(100%, 760px);
+  margin-top: clamp(14px, 3vh, 30px);
+}
+[data-scene="blast"] .overview li {
+  animation: rise 0.6s 1.35s ease-out backwards;
+}
+[data-scene="blast"] .overview li:nth-child(2) {
+  animation-delay: 1.47s;
+}
+[data-scene="blast"] .overview li:nth-child(3) {
+  animation-delay: 1.59s;
+}
+[data-scene="blast"] .overview strong {
+  font-size: 54px;
+  font-weight: 850;
+  color: var(--accent);
+}
+[data-scene="blast"] .overview button {
+  color: var(--ink);
+  text-shadow:
+    0 0 4px #000a,
+    0 1px 14px #000;
+}
+[data-scene="blast"] .overview button svg {
+  color: var(--accent);
+}
+[data-scene="blast"] .welcome :is(.composerBox, .suggestions) {
+  animation: rise 0.6s 1.7s ease-out backwards;
+}
+[data-scene="blast"] .suggestions {
+  margin-bottom: 0;
+}
+@keyframes titleHit {
+  from {
+    opacity: 0;
+    scale: 2.6;
+    filter: blur(22px) brightness(4);
+  }
+  22% {
+    opacity: 1;
+  }
+}
+@keyframes shake {
+  10% {
+    translate: -14px 9px;
+  }
+  25% {
+    translate: 12px -8px;
+  }
+  42% {
+    translate: -8px -5px;
+  }
+  60% {
+    translate: 5px 4px;
+  }
+  80% {
+    translate: -2px 2px;
+  }
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    translate: 0 18px;
+  }
+}
+
+[data-scene="blast"] .editor:not(.welcome) .conversation {
+  overflow-x: hidden;
+}
+
+/* Composer */
+[data-scene="blast"] .composerBox {
+  background: #120d18e6;
+  box-shadow: 0 18px 60px #000a;
+}
+[data-scene="blast"] .composerBox:focus-within {
+  border-color: #ff7a2e;
+  box-shadow:
+    0 18px 60px #000a,
+    0 0 44px #ff4a2e4d;
+}
+[data-scene="blast"] .primary:enabled,
+[data-scene="blast"] .primary:hover:enabled {
+  background: var(--hot);
+  color: #1d0a00;
+}
+[data-scene="blast"] .primary:hover:enabled {
+  filter: brightness(1.12);
+}
+
+/* Messages: the question becomes the title of its own scene. */
+[data-scene="blast"] .question {
+  width: 100%;
+  max-width: 100%;
+  margin: 0 0 14px;
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  font-family: var(--display);
+  font-size: clamp(30px, 4.4vw, 46px);
+  font-weight: 850;
+  line-height: 1.16;
+  text-wrap: balance;
+}
+[data-scene="blast"] .exchange:last-child .question {
+  background: linear-gradient(100deg, #ffd23c, #ff7a3a 55%, #ff4d80);
+  background-clip: text;
+  color: transparent;
+  animation: questionHit 0.6s cubic-bezier(0.08, 0.85, 0.2, 1);
+}
+[data-scene="blast"] .exchange + .exchange {
+  margin-top: 56px;
+}
+[data-scene="blast"] .reply > strong {
+  position: absolute;
+  opacity: 0;
+}
+[data-scene="blast"] .chatTable {
+  background: #120d18eb;
+}
+[data-scene="blast"] .scoreValue:not(.low) .meter span {
+  background: var(--hot);
+}
+@keyframes questionHit {
+  from {
+    opacity: 0;
+    scale: 1.25;
+    filter: blur(10px);
+  }
+}
+@media (max-width: 670px) {
+  [data-scene="blast"] .overview strong {
+    font-size: 38px;
+  }
+  [data-scene="blast"] .overview button {
+    text-align: left;
+  }
+}
+@media (max-height: 790px) {
+  [data-scene="blast"] .intro h1 {
+    font-size: min(25cqw, 31vh);
+  }
+  [data-scene="blast"] .overview strong {
+    font-size: 42px;
+  }
+}

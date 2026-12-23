@@ -21,7 +21,10 @@ export const ChatTable = memo(function ChatTable({
   const end = Math.min(total, start + pageSize);
   const numbered = total > 1;
   return (
-    <details className="chatTable" open>
+    <details
+      className={"chatTable" + (data.columns.length > 2 ? " wide" : "")}
+      open
+    >
       <summary>
         <Table2 />
         <span>{data.title}</span>

@@ -60,9 +60,49 @@ Màn hình chính mở thẳng vào chat, kèm vài con số của lớp. Bấm 
 
 Khi chờ, giao diện hiển thị bước xử lý do máy chủ gửi. **Dừng chờ** ngắt kết nối ở trình duyệt và khôi phục câu hỏi. Yêu cầu đã gửi đến nhà cung cấp vẫn có thể hoàn tất và tính phí. Khi chữ đang hiện dần, nhấn **Hiện toàn bộ** để đọc ngay. Nếu thiết bị bật giảm chuyển động, câu trả lời hiện ngay từ đầu.
 
-Các bước xử lý thu gọn thành một dòng ghi bước mới nhất. Bấm vào dòng đó để xem toàn bộ. Bảng kết quả nằm ngay dưới câu trả lời, mỗi trang tối đa 10 dòng, điểm dưới 5 được tô đỏ. Số thứ tự học sinh được giữ liên tục qua các trang để hỏi tiếp. Bấm tiêu đề bảng để thu gọn. Chọn **Admin** ở cuối thanh bên để mở **Bảng điều khiển**, xem 12 bước kỹ thuật, SQL, chi phí, thử JSON hoặc quản lý Dataset V5. **Quản trị trường** là vai trò tra cứu riêng. Bấm **Mở chat** để quay lại hội thoại.
+Các bước xử lý thu gọn thành một dòng. Bấm vào dòng đó để xem bốn bước. Bảng kết quả nằm ngay dưới câu trả lời, mỗi trang tối đa 10 dòng, điểm dưới 5 được tô đỏ. Số thứ tự học sinh được giữ liên tục qua các trang để hỏi tiếp. Bấm tiêu đề bảng để thu gọn. Chọn **Admin** ở cuối thanh bên để mở **Bảng điều khiển**, xem 12 bước kỹ thuật, SQL, chi phí, thử JSON hoặc quản lý Dataset V5. **Quản trị trường** là vai trò tra cứu riêng. Bấm **Mở chat** để quay lại hội thoại.
 
 API trả thêm `answer` cùng `rows` sau khi thực thi. [Bước tạo câu trả lời](backend/query/answer.py) diễn đạt kết quả bằng tiếng Việt theo mẫu, không gọi thêm mô hình. Chat và bảng hiển thị điểm với hai chữ số sau dấu phẩy. Dữ liệu trong `rows`, điều kiện lọc và thứ tự xếp hạng vẫn dùng giá trị gốc.
+
+Khi ô chat trống, một câu gợi ý hiện mờ trong ô. Nhấn **Tab** (hoặc chạm nút Tab trên điện thoại) để điền câu đó, sửa nếu cần rồi nhấn Enter để gửi. Gợi ý được tạo theo quy tắc, không gọi mô hình. Danh sách lọc theo điều kiện hiện thêm các chỉ số dùng để lọc, và có mã học sinh khi trùng tên.
+
+## Nhúng vào LMS
+
+Chạy máy chủ rồi mở http://127.0.0.1:8000/demo.html để xem một trang LMS giả đã nhúng chatbot, có cả chế độ Web và App.
+
+**Web** dán hai dòng trước thẻ đóng `body`.
+
+```html
+<script src="https://MAY-CHU-CHATBOT/widget.js"></script>
+<script>LmsChat.init({ user: "home1" });</script>
+```
+
+| Lệnh | Tác dụng |
+|---|---|
+| `LmsChat.init({ user, position, label })` | Hiện nút chat. `position` là `"right"` hoặc `"left"`, `label` là chữ trên nút |
+| `LmsChat.open()`, `close()`, `toggle()` | Mở, đóng, đảo trạng thái khung chat |
+| `LmsChat.ask("câu hỏi")` | Mở khung chat và gửi luôn câu hỏi |
+| `LmsChat.destroy()` | Gỡ chatbot, dùng khi đăng xuất hoặc đổi tài khoản |
+
+**App** mở `https://MAY-CHU-CHATBOT/embed.html?user=home1` trong WebView.
+
+`user` chỉ dùng cho demo và ai cũng sửa được. Trước khi dùng dữ liệu thật, LMS phải gửi token đã ký để máy chủ chatbot kiểm tra. Mã nguồn nằm ở [widget.js](frontend/public/widget.js), [Embed.tsx](frontend/src/Embed.tsx) và [demo.html](frontend/demo.html).
+
+## Thử với ClickHouse
+
+Cần Docker Desktop. Hai lệnh đầu bật ClickHouse rồi chép dữ liệu giả sang. Ba lệnh sau chạy chatbot với ClickHouse ở cổng 8001. Mặc định chatbot vẫn đọc SQLite.
+
+```powershell
+docker compose -f clickhouse/docker-compose.yml up -d
+.venv/Scripts/python clickhouse/load.py
+$env:DATABASE = "clickhouse"
+$env:CLICKHOUSE_PASSWORD = "lms-demo-reader"
+.venv/Scripts/python -m uvicorn main:app --port 8001
+```
+
+`/api/health` cho biết đang dùng database nào. Có thể đặt các biến này trong `.env` theo mẫu `.env.example`. [compiler.py](backend/query/compiler.py) tạo cùng một dạng SQL cho cả hai database, [clickhouse.py](backend/query/clickhouse.py) gửi SQL kèm tham số qua HTTP. Tài khoản phải có `readonly = 1` và `join_use_nulls = 1`, nếu không chatbot từ chối chạy. [test_clickhouse.py](tests/test_clickhouse.py) so kết quả hai bên và tự bỏ qua khi ClickHouse chưa bật. Trang quản lý Dataset vẫn đọc cấu trúc bảng từ SQLite, vì ClickHouse không khai báo khóa ngoại.
+
+Mở http://127.0.0.1:8123/play để gõ SQL, đăng nhập bằng `lms_reader` / `lms-demo-reader` (chỉ đọc). Cổng chỉ mở cho máy này và mật khẩu chỉ dùng cho demo. Mỗi lần chạy, [load.py](clickhouse/load.py) xóa và tạo lại database `lms_demo`.
 
 ## Hỏi tiếp
 
@@ -76,7 +116,7 @@ Sau một danh sách, có thể hỏi “Điểm Toán của bạn thứ 2?”. 
 
 Chọn **Cuộc trò chuyện mới** trên thanh bên trái để bắt đầu. Lịch sử lưu trong IndexedDB của trình duyệt, tách theo vai trò, trường và phạm vi truy cập. Tìm theo tiêu đề hoặc nội dung, chọn đoạn chat cũ để hỏi tiếp, dùng nút **…** để đổi tên hoặc xóa. **Bỏ ngữ cảnh** giữ nguyên tin nhắn và bảng. Ngữ cảnh hỏi tiếp lưu riêng trong `data/conversation.db`. Không đồng bộ lịch sử giữa các thiết bị.
 
-Trên điện thoại, mở thanh bên từ góc trên bên trái. Chọn hồ sơ ở cuối thanh để đổi vai trò. Có bốn giao diện là **Ban ngày** (mặc định), **Ban đêm**, **Cực quang tối** và **Cực quang sáng**. Đổi bằng bốn ô nhỏ cuối thanh bên hoặc trong **Cài đặt** (nút bánh răng), nơi cũng đổi nguồn trả lời. Cảnh nền dừng lại khi đang đọc hội thoại, khi máy yếu hoặc khi bật giảm chuyển động. Trình duyệt ghi nhớ lựa chọn này.
+Trên điện thoại, mở thanh bên từ góc trên bên trái. Chọn hồ sơ ở cuối thanh để đổi vai trò. Có sáu giao diện là **Tối giản** (nền giấy, không cảnh nền), **Bùng nổ** (vụ nổ màu kiểu mở màn phim), **Ban ngày** (mặc định), **Ban đêm**, **Cực quang tối** và **Cực quang sáng**. Đổi bằng sáu ô nhỏ cuối thanh bên hoặc trong **Cài đặt** (nút bánh răng), nơi cũng đổi nguồn trả lời. Cảnh nền dừng lại khi đang đọc hội thoại, khi máy yếu hoặc khi bật giảm chuyển động. Trình duyệt ghi nhớ lựa chọn này.
 
 ## Kết nối mô hình
 

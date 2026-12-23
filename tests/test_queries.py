@@ -779,3 +779,38 @@ def test_vietnamese_router(prompt, dataset):
     assert optimized.route(prompt, main.tools("home1"))["retrieved"] == [
         "query_" + dataset
     ]
+
+
+@pytest.mark.parametrize("user", ["home1", "math", "school"])
+def test_suggestions_are_answerable(user):
+    for i, (question, _) in enumerate(
+        client.get("/api/examples?user=" + user).json()
+    ):
+        thread, token = f"{i:032x}", None
+        for _ in range(8):
+            body = dict(prompt=question, provider="mock", thread=thread, context=token)
+            reply = client.post("/api/query/natural?user=" + user, json=body)
+            assert reply.status_code == 200, (question, reply.json())
+            question = reply.json().get("suggestion")
+            token = reply.json().get("context")
+            if not question:
+                break
+        else:
+            pytest.fail("Suggestions never end: " + question)
+
+
+def test_filtered_list_shows_the_filter_values():
+    question = "Những học sinh nào có điểm Toán hoặc Ngữ văn dưới 5?"
+    data = client.post(
+        "/api/query/natural?user=home1", json=dict(prompt=question, provider="mock")
+    ).json()
+    details = data["details"]
+    assert [c["subject"] for c in details["columns"]] == ["math", "literature"]
+    assert len(details["values"]) == len(data["rows"])
+    assert all(
+        any(x is not None and x < 5 for x in values) for values in details["values"]
+    )
+    # Display values stay out of the rows, and internal columns stay on the server.
+    assert all(set(row) <= {NAME, CLASS} for row in data["rows"])
+    names = [row[NAME] for row in data["rows"]]
+    assert ("codes" in details) == (len(set(names)) < len(names))

@@ -13,17 +13,19 @@ export function duration(ms: number) {
 
 // One line shows the newest step. Opening it lists everything so far.
 export function Thoughts({
+  title,
   lines,
   total,
   live = false,
 }: {
-  lines: { text: string; ms?: number }[];
+  title?: string;
+  lines: { text: string }[];
   total?: number;
   live?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const id = useId();
-  const latest = lines.at(-1);
+  const latest = title ?? lines.at(-1)?.text;
   if (!latest) return null;
   return (
     <div className={"thoughts" + (live ? " live" : "") + (open ? " open" : "")}>
@@ -35,7 +37,7 @@ export function Thoughts({
         onClick={() => setOpen(!open)}
       >
         <span className="latestLog" role={live ? "status" : undefined}>
-          <span key={latest.text}>{latest.text}</span>
+          <span key={latest}>{latest}</span>
         </span>
         {total != null && <span className="logTime">{duration(total)}</span>}
         <ChevronDown />
@@ -45,9 +47,6 @@ export function Thoughts({
           {lines.map((line, i) => (
             <li key={i}>
               <span>{line.text}</span>
-              {line.ms != null && (
-                <span className="logTime">{duration(line.ms)}</span>
-              )}
             </li>
           ))}
         </ol>
