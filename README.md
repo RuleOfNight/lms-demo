@@ -88,6 +88,15 @@ Chạy máy chủ rồi mở http://127.0.0.1:8000/demo.html để xem một tra
 
 `user` chỉ dùng cho demo và ai cũng sửa được. Trước khi dùng dữ liệu thật, LMS phải gửi token đã ký để máy chủ chatbot kiểm tra. Mã nguồn nằm ở [widget.js](frontend/public/widget.js), [Embed.tsx](frontend/src/Embed.tsx) và [demo.html](frontend/demo.html).
 
+## Demo gợi ý nhận xét
+
+Chạy máy chủ rồi mở http://127.0.0.1:8000/nhan-xet.html. Đây là bảng nhập điểm của một lớp 3A giả, có ba môn.
+
+- **Gợi ý nhận xét:** AI viết nháp từ mức đạt và những ghi nhận giáo viên đã chọn. Bản nháp nằm riêng, chỉ vào ô nhận xét khi giáo viên bấm dùng. Tên, mã học sinh và điểm số không được gửi đi. Tên bạn cùng lớp trong phần ghi thêm được thay bằng “em”.
+- **Kiểm tra trước khi lưu:** mã thường, không gọi AI. Phát hiện điểm và mức mâu thuẫn, nhận xét giống nhau, quá ngắn, nhầm môn, lẫn “em” với “con” và từ ngữ nặng. Các mốc 5 và 7 điểm trong [checks.ts](frontend/src/comments/checks.ts) là tạm đặt, cần trường xác nhận.
+
+Dữ liệu lưu trong trình duyệt, chưa ghi vào LMS. Khi `LLM_PROVIDER=mock`, câu nháp được ghép từ ghi nhận và có nhãn “mô phỏng”. API nằm ở [comments.py](backend/comments.py) và chưa có đăng nhập.
+
 ## Thử với ClickHouse
 
 Cần Docker Desktop. Hai lệnh đầu bật ClickHouse rồi chép dữ liệu giả sang. Ba lệnh sau chạy chatbot với ClickHouse ở cổng 8001. Mặc định chatbot vẫn đọc SQLite.

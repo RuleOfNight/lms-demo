@@ -139,19 +139,52 @@ def mock(prompt, u):
     )
 
 
-def remote(prompt, u, tools, provider, usage):
-    p.require(
-        provider == os.getenv("LLM_PROVIDER") and os.getenv("LLM_MODEL"),
-        "Chưa cấu hình mô hình trong .env.",
-    )
+def call_tool(functions, messages, usage, timeout=45, extra=None):
+    """Return the single tool call of one chat completion. Raises on anything else."""
     base = os.getenv("LLM_BASE_URL") or (
         "http://127.0.0.1:11434/v1"
-        if provider == "ollama"
+        if os.getenv("LLM_PROVIDER") == "ollama"
         else "https://api.openai.com/v1"
     )
     headers = {}
     if os.getenv("LLM_API_KEY"):
         headers["Authorization"] = "Bearer " + os.environ["LLM_API_KEY"]
+    response = httpx.post(
+        base.rstrip("/") + "/chat/completions",
+        headers=headers,
+        json=dict(model=os.environ["LLM_MODEL"], tools=functions, messages=messages)
+        | (extra or {}),
+        timeout=timeout,
+    )
+    data = response.raise_for_status().json()
+    # A billed response can still fail tool or DSL validation.
+    reported = data.get("usage")
+    if isinstance(reported, dict):
+        for key in ("prompt_tokens", "completion_tokens", "total_tokens"):
+            if type(reported.get(key)) is int and reported[key] >= 0:
+                usage[key] = reported[key]
+        details = reported.get("prompt_tokens_details")
+        if isinstance(details, dict) and type(details.get("cached_tokens")) is int:
+            usage["cached_tokens"] = details["cached_tokens"]
+    calls = data["choices"][0]["message"].get("tool_calls") or []
+    if len(calls) != 1:
+        raise KeyError()
+    call = calls[0]["function"]
+    args = json.loads(call["arguments"])
+    if (
+        not isinstance(args, dict)
+        or len(json.dumps(args, allow_nan=False)) > 16000
+        or not isinstance(call["name"], str)
+    ):
+        raise TypeError()
+    return call["name"], args
+
+
+def remote(prompt, u, tools, provider, usage):
+    p.require(
+        provider == os.getenv("LLM_PROVIDER") and os.getenv("LLM_MODEL"),
+        "Chưa cấu hình mô hình trong .env.",
+    )
     from backend.llm.optimized import contract
 
     functions, instructions = contract(u, tools)
@@ -162,42 +195,12 @@ def remote(prompt, u, tools, provider, usage):
             + hint
             + " Đọc lại câu hỏi và gọi đúng một hàm. Không đổi phạm vi hay phép tính."
         )
+    messages = [
+        dict(role="system", content=instructions),
+        dict(role="user", content=prompt),
+    ]
     try:
-        response = httpx.post(
-            base.rstrip("/") + "/chat/completions",
-            headers=headers,
-            json=dict(
-                model=os.environ["LLM_MODEL"],
-                tools=functions,
-                messages=[
-                    dict(role="system", content=instructions),
-                    dict(role="user", content=prompt),
-                ],
-            ),
-            timeout=45,
-        )
-        data = response.raise_for_status().json()
-        # A billed response can still fail tool or DSL validation.
-        reported = data.get("usage")
-        if isinstance(reported, dict):
-            for key in ("prompt_tokens", "completion_tokens", "total_tokens"):
-                if type(reported.get(key)) is int and reported[key] >= 0:
-                    usage[key] = reported[key]
-            details = reported.get("prompt_tokens_details")
-            if isinstance(details, dict) and type(details.get("cached_tokens")) is int:
-                usage["cached_tokens"] = details["cached_tokens"]
-        calls = data["choices"][0]["message"].get("tool_calls") or []
-        if len(calls) != 1:
-            raise KeyError()
-        call = calls[0]["function"]
-        args = json.loads(call["arguments"])
-        if (
-            not isinstance(args, dict)
-            or len(json.dumps(args, allow_nan=False)) > 16000
-            or not isinstance(call["name"], str)
-        ):
-            raise TypeError()
-        return call["name"], args, usage
+        return *call_tool(functions, messages, usage), usage
     except Exception:
         raise ValueError(
             "Không nhận được một lời gọi hợp lệ. Kiểm tra cấu hình, khả năng gọi công cụ và nêu rõ lớp."

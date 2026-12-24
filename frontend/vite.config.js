@@ -12,7 +12,7 @@ export default ({ mode }) => ({
     rollupOptions: {
       input:
         mode === "embed"
-          ? [page("embed.html"), page("demo.html")]
+          ? [page("embed.html"), page("demo.html"), page("nhan-xet.html")]
           : page("index.html"),
     },
   },

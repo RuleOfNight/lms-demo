@@ -12,7 +12,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import ValidationError
 from starlette.concurrency import run_in_threadpool
 
-from backend import conversation
+from backend import comments, conversation
 from backend import policy as p
 from backend import studio
 from backend.llm import cross, optimized
@@ -44,6 +44,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(lifespan=lifespan)
 app.include_router(studio.router)
+app.include_router(comments.router)
 
 
 def identity(user):
