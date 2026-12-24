@@ -193,7 +193,7 @@ def test_dashboard_is_admin_only():
             )
         assert client.get(f"/api/tools?user={user}").status_code == 403
         assert client.get(f"/api/studio/scan?user={user}").status_code == 403
-        question, metadata = client.get(f"/api/examples?user={user}").json()[1]
+        question, metadata = client.get(f"/api/examples?user={user}").json()[4]
         assert set(metadata) == {"dataset"}
         answer = client.post(
             f"/api/query/natural?user={user}",
@@ -202,7 +202,7 @@ def test_dashboard_is_admin_only():
         assert answer.get("rows") and answer["answer"], answer
         assert {"stages", "cost", "routing", "usage"}.isdisjoint(answer)
     assert client.get("/api/tools?user=admin").status_code == 200
-    question, query = client.get("/api/examples?user=admin").json()[1]
+    question, query = client.get("/api/examples?user=admin").json()[4]
     assert client.post("/api/query/compile?user=admin", json=query).status_code == 200
     reply = client.post(
         "/api/query/natural?user=admin", json={"prompt": question, "provider": "mock"}

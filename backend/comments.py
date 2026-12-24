@@ -147,10 +147,7 @@ def ask_model(body, students, usage):
                 dict(role="user", content=json.dumps(data, ensure_ascii=False)),
             ],
             spent,
-            # Short wording task: thinking made the teacher wait 10 to 15 seconds.
-            extra=dict(thinking=dict(type="disabled"))
-            if "claude-haiku" in os.environ["LLM_MODEL"]
-            else None,
+            extra=providers.quick(),
         )
     finally:
         for key, n in spent.items():

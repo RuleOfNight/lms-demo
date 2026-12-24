@@ -66,6 +66,21 @@ API trả thêm `answer` cùng `rows` sau khi thực thi. [Bước tạo câu tr
 
 Khi ô chat trống, một câu gợi ý hiện mờ trong ô. Nhấn **Tab** (hoặc chạm nút Tab trên điện thoại) để điền câu đó, sửa nếu cần rồi nhấn Enter để gửi. Gợi ý được tạo theo quy tắc, không gọi mô hình. Danh sách lọc theo điều kiện hiện thêm các chỉ số dùng để lọc, và có mã học sinh khi trùng tên.
 
+## Phân tích, so sánh, gợi ý
+
+Ngoài tra cứu, chatbot trả lời các câu cần nhận định về **một lớp**.
+
+| Dạng câu | Ví dụ |
+|---|---|
+| Tình hình lớp | “Tình hình lớp tôi kỳ này thế nào?” |
+| So với kỳ trước | “Lớp tôi so với kỳ trước ra sao?”, “So sánh 2025-1 và 2025-2 của lớp tôi” |
+| Học sinh thay đổi nhiều | “Bạn nào tiến bộ nhất?”, “Bạn nào tụt điểm nhiều nhất?” |
+| Học sinh cần quan tâm | “Tôi nên quan tâm bạn nào trước?”, “Em nào cần kèm thêm Toán?” |
+
+Code lấy số, tính và xếp thứ tự. AI chỉ viết lời nhận định, kèm bảng số liệu để đối chiếu. Tên học sinh được thay bằng mã trước khi gửi số liệu cho AI. Câu AI viết bị loại nếu có số không khớp với môn hoặc học sinh đang nói tới, sai chiều tăng giảm, kết luận nguyên nhân hoặc dán nhãn học sinh. Bị loại hai lần thì dùng câu trả lời theo mẫu. Chế độ ngoại tuyến luôn dùng mẫu. Bộ kiểm tra không bắt được mọi nhận định sai, nên giáo viên vẫn cần đọc lại.
+
+Thứ tự “cần quan tâm” dựa trên số dấu hiệu, gồm điểm trung bình dưới 5, từ 3 môn dưới 5, giảm từ 1 điểm, nghỉ từ 4 buổi, đi muộn từ 3 lần và văn minh dưới 70. Các mốc này tạm đặt ở đầu [insight.py](backend/insight.py), cần trường xác nhận. Chưa phân tích riêng một học sinh, so sánh hai lớp hoặc dùng dữ liệu học phí.
+
 ## Nhúng vào LMS
 
 Chạy máy chủ rồi mở http://127.0.0.1:8000/demo.html để xem một trang LMS giả đã nhúng chatbot, có cả chế độ Web và App.

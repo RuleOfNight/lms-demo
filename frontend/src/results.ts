@@ -66,8 +66,27 @@ export const format = (x: Row[string], field?: string) =>
         )
       : labels[x] || x;
 
+// Analyses arrive with a finished table. Lookups are described from their rows.
+export function summarize(
+  data: {
+    rows?: Row[];
+    details?: Details;
+    table?: TableData | null;
+    operation?: string;
+  },
+  query: DisplayQuery | undefined,
+  classes: string[],
+  catalog: Catalog,
+) {
+  if (data.operation)
+    return { operation: data.operation, table: data.table ?? undefined };
+  return data.rows && query
+    ? describeResult(data.rows, query, classes, catalog, data.details)
+    : undefined;
+}
+
 // Turns raw rows into the table and step labels shown in a chat reply.
-export function describeResult(
+function describeResult(
   items: Row[],
   query: DisplayQuery,
   classes: string[],

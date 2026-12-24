@@ -22,7 +22,7 @@ def fresh_db(tmp_path, monkeypatch):
 def test_fresh_deploy_and_restart(fresh_db):
     with TestClient(app) as client:
         assert client.get("/api/health").json()["ready"]
-        prompt = client.get("/api/examples?user=home1").json()[1][0]
+        prompt = client.get("/api/examples?user=home1").json()[4][0]
         response = client.post(
             "/api/query/natural?user=home1",
             json={"prompt": prompt, "mode": "optimized", "provider": "mock"},

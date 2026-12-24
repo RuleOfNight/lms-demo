@@ -14,13 +14,14 @@ import {
 } from "lucide-react";
 import { Conversation, FillHint, readChat } from "./Chat";
 import {
-  describeResult,
+  summarize,
   type Catalog,
   type Details,
   type DisplayQuery,
   type Row,
 } from "./results";
 import type { LogEntry } from "./Thoughts";
+import type { TableData } from "./ChatTable";
 import {
   deleteThread,
   lastOpen,
@@ -47,6 +48,8 @@ type Result = {
   suggestion?: string | null;
   context?: string;
   answer?: string;
+  operation?: string;
+  table?: TableData | null;
   error?: string;
   detail?: string;
   ms: number;
@@ -75,6 +78,8 @@ function Embed() {
   const [provider, setProvider] = useState("mock");
   const [catalog, setCatalog] = useState<Catalog>({});
   const [samples, setSamples] = useState<string[]>([]);
+  // Answered from fixed queries, so they never need a paid model call.
+  const [free, setFree] = useState<string[]>([]);
   const [overview, setOverview] = useState<Overview>();
   const [threads, setThreads] = useState<ChatThread[]>([]);
   const [activeId, setActiveId] = useState<string>();
@@ -97,7 +102,7 @@ function Embed() {
       getJson<User[]>("/api/demo/users"),
       getJson<{ provider: string }>("/api/health"),
       getJson<Catalog>("/api/catalog"),
-      getJson<[string, unknown][]>("/api/examples"),
+      getJson<[string, { insight?: string }][]>("/api/examples"),
       loadThreads(owner).catch(() => []),
     ])
       .then(([users, health, fields, examples, saved]) => {
@@ -107,6 +112,7 @@ function Embed() {
         setProvider(health.provider);
         setCatalog(fields);
         setSamples(examples.map(([question]) => question));
+        setFree(examples.filter(([, q]) => !q.insight).map(([q]) => q));
         const list = (saved as ChatThread[]).sort(
           (a, b) => b.updated - a.updated,
         );
@@ -211,15 +217,7 @@ function Embed() {
             ms: data?.ms,
             log: steps,
             suggestion: data?.suggestion ?? undefined,
-            ...(data?.rows && data.display
-              ? describeResult(
-                  data.rows,
-                  data.display,
-                  user!.classes,
-                  catalog,
-                  data.details,
-                )
-              : undefined),
+            ...(data && summarize(data, data.display, user!.classes, catalog)),
           },
         ],
       };
@@ -241,8 +239,7 @@ function Embed() {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             prompt: question,
-            // Sample questions never need a paid model call.
-            provider: samples.includes(question) ? "mock" : provider,
+            provider: free.includes(question) ? "mock" : provider,
             mode: "optimized",
             thread: id,
             context: active?.context?.token,
@@ -305,7 +302,7 @@ function Embed() {
       <h1>
         {room ? `Bạn muốn biết gì về lớp ${room}?` : "Bạn muốn tra cứu gì?"}
       </h1>
-      <p>Hỏi về điểm, chuyên cần, văn minh hoặc nhận xét của học sinh.</p>
+      <p>Hỏi về điểm, chuyên cần, hoặc nhờ nhận định tình hình lớp.</p>
       <ul>
         {overview?.items.map((item) => (
           <li key={item.question}>

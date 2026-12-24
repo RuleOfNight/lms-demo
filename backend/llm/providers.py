@@ -139,6 +139,12 @@ def mock(prompt, u):
     )
 
 
+def quick():
+    """Short wording tasks: thinking made the teacher wait 10 to 15 seconds."""
+    if "claude-haiku" in os.getenv("LLM_MODEL", ""):
+        return dict(thinking=dict(type="disabled"))
+
+
 def call_tool(functions, messages, usage, timeout=45, extra=None):
     """Return the single tool call of one chat completion. Raises on anything else."""
     base = os.getenv("LLM_BASE_URL") or (

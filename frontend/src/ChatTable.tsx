@@ -5,7 +5,8 @@ import "./chatTable.css";
 export type TableData = {
   title: string;
   columns: { name: string; numeric: boolean }[];
-  rows: { text: string; percent?: number; low?: boolean }[][];
+  rows: { text: string; percent?: number | null; low?: boolean }[][];
+  note?: string;
 };
 
 const pageSize = 10;
@@ -22,7 +23,11 @@ export const ChatTable = memo(function ChatTable({
   const numbered = total > 1;
   return (
     <details
-      className={"chatTable" + (data.columns.length > 2 ? " wide" : "")}
+      className={
+        "chatTable" +
+        (data.columns.length > 2 ? " wide" : "") +
+        (data.columns.length > 6 ? " dense" : "")
+      }
       open
     >
       <summary>
@@ -65,11 +70,13 @@ export const ChatTable = memo(function ChatTable({
                     key={j}
                     className={data.columns[j].numeric ? "numeric" : ""}
                   >
-                    {cell.percent !== undefined ? (
+                    {cell.percent != null || cell.low ? (
                       <span className={"scoreValue" + (cell.low ? " low" : "")}>
-                        <span className="meter" aria-hidden="true">
-                          <span style={{ width: cell.percent + "%" }} />
-                        </span>
+                        {cell.percent != null && (
+                          <span className="meter" aria-hidden="true">
+                            <span style={{ width: cell.percent + "%" }} />
+                          </span>
+                        )}
                         <span>{cell.text}</span>
                       </span>
                     ) : (
@@ -106,6 +113,7 @@ export const ChatTable = memo(function ChatTable({
           </button>
         </div>
       )}
+      {data.note && <p className="tableNote">{data.note}</p>}
     </details>
   );
 });

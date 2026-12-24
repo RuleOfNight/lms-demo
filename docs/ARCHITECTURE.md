@@ -25,7 +25,18 @@ Nếu phản hồi có `context`, gửi mã này cùng `prompt` ở lượt natu
 
 Trình duyệt tạo mã `thread` ngẫu nhiên gồm 32 ký tự hex cho từng cuộc trò chuyện. [conversation.py](../backend/conversation.py) lưu tham chiếu trong `data/conversation.db` theo người dùng, trường, thread và mã context. Giữ mã mới cùng mã vừa nhận từ trình duyệt để khôi phục khi dừng chờ. `DELETE /api/conversations/{thread}/context?user=home1` xóa tham chiếu. Lời gọi thiếu thread dùng bộ nhớ tạm tối đa 512 mã trong 30 phút mỗi tiến trình.
 
-Máy chủ lưu mã học sinh theo thứ tự kết quả, lớp, kỳ và chỉ số hoặc truy vấn thống kê lõi không dùng tên học sinh. Mã ngữ cảnh và kết quả cũ không đi vào yêu cầu mô hình. Các mẫu hỏi tiếp được xử lý cục bộ, kiểm tra quyền và đọc lại dữ liệu. Ràng buộc mã học sinh được ghép bằng AND khi biên dịch. Cột nội bộ được gỡ khỏi kết quả, mã học sinh được ẩn ở bước xem tham số.
+Máy chủ lưu mã học sinh theo thứ tự kết quả, lớp, kỳ và chỉ số hoặc truy vấn thống kê lõi không dùng tên học sinh. Mã ngữ cảnh và kết quả cũ không đi vào yêu cầu mô hình. Riêng câu phân tích gửi số liệu đã ẩn tên của chính câu đó. Các mẫu hỏi tiếp được xử lý cục bộ, kiểm tra quyền và đọc lại dữ liệu. Ràng buộc mã học sinh được ghép bằng AND khi biên dịch. Cột nội bộ được gỡ khỏi kết quả, mã học sinh được ẩn ở bước xem tham số.
+
+## Phân tích lớp
+
+[insight.py](../backend/insight.py) xử lý câu cần nhận định, tách khỏi luồng tra cứu một truy vấn.
+
+1. Mẫu câu nhận ra bốn dạng overview, compare, change và attention. Câu có dấu hiệu nhưng chưa rõ được mô hình phân loại một lần, kết quả lưu đệm. Câu còn lại đi theo luồng tra cứu như cũ.
+2. Tạo các truy vấn list thông thường cho từng môn và kỳ. Mỗi truy vấn đi qua cùng bước kiểm tra ngữ nghĩa, phân quyền, biên dịch và thực thi chỉ đọc.
+3. Python tính trung bình, chênh lệch và thứ tự từ các danh sách đó, rồi tạo bảng.
+4. Mô hình nhận câu hỏi và số liệu dạng chữ, học sinh mang mã HS1, HS2. `rejected()` đối chiếu từng câu trước khi máy chủ thay mã bằng tên.
+
+Phản hồi có `operation` và `table` thay cho `rows` và `display`. Dạng change và attention trả thêm `context` để hỏi tiếp về “bạn thứ 2”.
 
 ## Mở rộng
 
@@ -36,4 +47,4 @@ Với dữ liệu cần phép tính lõi mới, làm theo các bước sau.
 1. Thêm trường trong owners và labels, xác định kiểu, miền giá trị, phép so sánh và tổng hợp trong metadata và semantic. Bổ sung ánh xạ expression và kiểm thử cả quyền lọc lẫn kết quả.
 2. Thêm tập vào datasets, khai báo quyền rõ ràng cho từng vai trò, kiểm tra các danh sách quyền sinh tự động. Khai báo trường, liên kết được phép và câu mẫu. Kiểm tra công cụ không xuất hiện với người thiếu quyền.
 3. Khi thêm phép tính, cập nhật ops, quy tắc vai trò, metadata, semantic, build và tên tiếng Việt. Giữ thứ tự nhóm phép tổng hợp hoặc thay cách phân nhóm trước khi thêm.
-4. Với ClickHouse, giữ Query và Plan, viết bộ biên dịch riêng thay expression và build bằng phép tổng hợp có điều kiện theo học sinh, kỳ và môn. Thêm bộ thực thi chỉ đọc có giới hạn tài nguyên, kiểm tra lại NULL, đếm phân biệt và tính tương đương trên cùng bộ mẫu. Chưa triển khai ClickHouse hay CDC.
+4. ClickHouse dùng chung Query, Plan và compiler.py với SQLite. Khi thêm phép tính, kiểm tra NULL, đếm phân biệt và kết quả tương đương bằng tests/test_clickhouse.py. Chưa triển khai CDC.

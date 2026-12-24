@@ -40,9 +40,9 @@ import "highlight.js/styles/github.css";
 import "./style.css";
 import { Conversation, FillHint, readChat } from "./Chat";
 import {
-  describeResult,
   format,
   labels,
+  summarize,
   type Catalog,
   type Details,
   type DisplayQuery,
@@ -60,6 +60,7 @@ import {
 } from "./Scene";
 import { Blast } from "./Blast";
 import type { LogEntry } from "./Thoughts";
+import type { TableData } from "./ChatTable";
 import "@fontsource/be-vietnam-pro/400.css";
 import "@fontsource/be-vietnam-pro/500.css";
 import "@fontsource/be-vietnam-pro/600.css";
@@ -179,6 +180,8 @@ type Result = {
   suggestion?: string | null;
   display?: DisplayQuery;
   answer?: string;
+  operation?: string;
+  table?: TableData | null;
   routing?: Route;
   error?: string;
   detail?: string;
@@ -194,6 +197,8 @@ type Result = {
   } | null;
   stages?: { ms: number; status: string; output: any; error?: string }[];
 };
+// Follow-ups and class analyses are not single queries that can be edited.
+const isManual = (r?: Result) => !r?.routing?.contextual && !r?.operation;
 const pretty = (v: unknown) => JSON.stringify(v, null, 2);
 function Code({ data, sql = false }: { data: unknown; sql?: boolean }) {
   const [copied, set] = useState(false);
@@ -389,7 +394,7 @@ function App() {
       warn(thread.result?.error || "");
     }
     const q = thread?.result?.stages?.[4]?.output;
-    edit(q && !thread?.result?.routing?.contextual ? pretty(q) : "");
+    edit(q && isManual(thread?.result) ? pretty(q) : "");
     input.current?.focus({ preventScroll: true });
   }
   function resetChat() {
@@ -449,7 +454,7 @@ function App() {
     finish();
     clear();
     setPrompt(s);
-    edit(pretty(q));
+    edit(q.insight ? "" : pretty(q));
   }
   useEffect(() => {
     Promise.all(
@@ -485,8 +490,11 @@ function App() {
       .then((list: Sample[]) => {
         if (!live) return;
         setSamples(list);
+        const lookups = list.filter((x) => !x[1].insight);
         const sample =
-          list.find((x) => x[1].dataset === trial) || list[1] || list[0];
+          lookups.find((x) => x[1].dataset === trial) ||
+          lookups[1] ||
+          lookups[0];
         if (trial || manual) pick(sample);
         else if (admin) edit((current) => current || pretty(sample[1]));
         if (trial) test("");
@@ -523,16 +531,7 @@ function App() {
     function respond(reply: string, failed = false, data?: Result) {
       const turnId = (turns.at(-1)?.id ?? 0) + 1;
       const query = data?.display ?? data?.stages?.[4]?.output;
-      const summary =
-        data?.rows && query
-          ? describeResult(
-              data.rows,
-              query,
-              u?.classes ?? [],
-              catalog,
-              data.details,
-            )
-          : undefined;
+      const summary = data && summarize(data, query, u?.classes ?? [], catalog);
       play(!failed && !matchMedia("(prefers-reduced-motion: reduce)").matches);
       const record: ChatThread = {
         id: threadId,
@@ -606,9 +605,11 @@ function App() {
           ? students.length === 1
             ? String(students[0].student_name)
             : `Danh sách ${students.length} học sinh`
-          : success
-            ? "Thống kê vừa hỏi"
-            : context?.label || "";
+          : data.table && data.context
+            ? `Danh sách ${data.table.rows.length} học sinh`
+            : success
+              ? "Thống kê vừa hỏi"
+              : context?.label || "";
         nextContext = data.context ? { token: data.context, label } : undefined;
       }
       set(data);
@@ -619,8 +620,7 @@ function App() {
       } else if (action === "compile") view(2);
       else if (action === "validate") view(1);
       else if (chat) {
-        if (admin)
-          edit(data.routing?.contextual ? "" : pretty(data.stages?.[4].output));
+        if (admin) edit(isManual(data) ? pretty(data.stages?.[4].output) : "");
         respond(
           data.answer ||
             "Mình chưa nhận được câu trả lời. Bạn có thể xem dữ liệu trong bảng bên dưới.",
@@ -659,7 +659,7 @@ function App() {
     manual || busy || loading || playing
       ? undefined
       : (turns.at(-1)?.suggestion ??
-        [...samples.slice(18), ...samples].find(
+        [...samples.slice(0, 3), ...samples.slice(21), ...samples].find(
           ([q]) => !turns.some((turn) => turn.question === q),
         )?.[0]);
   function fill() {
@@ -1040,7 +1040,9 @@ function App() {
                       <>
                         <button
                           title="Khôi phục ví dụ"
-                          onClick={() => pick(samples[0])}
+                          onClick={() =>
+                            pick(samples.find(([, q]) => !q.insight)!)
+                          }
                           disabled={busy || !samples.length}
                         >
                           <RotateCcw />
@@ -1152,19 +1154,16 @@ function App() {
                 )}
                 {focus && welcome && scene !== "paper" && (
                   <div className="suggestions">
-                    {[18, 12].map((index, i) => {
-                      const sample = samples[index] || samples[i + 1];
-                      return (
-                        sample && (
-                          <button
-                            key={i}
-                            onClick={() => reloadQuestion(sample)}
-                          >
-                            {sample[0]}
-                          </button>
-                        )
-                      );
-                    })}
+                    {samples
+                      .filter(([, query]) => query.insight)
+                      .map((sample) => (
+                        <button
+                          key={sample[0]}
+                          onClick={() => reloadQuestion(sample)}
+                        >
+                          {sample[0]}
+                        </button>
+                      ))}
                   </div>
                 )}
                 {focus && !welcome && (
@@ -1284,9 +1283,11 @@ function App() {
                       <center>
                         {busy
                           ? "Đang xử lý…"
-                          : rows
-                            ? "Không có dữ liệu phù hợp."
-                            : "Chạy truy vấn để xem dữ liệu."}
+                          : res?.operation
+                            ? "Câu phân tích dùng nhiều truy vấn. Bảng số liệu nằm trong khung trò chuyện."
+                            : rows
+                              ? "Không có dữ liệu phù hợp."
+                              : "Chạy truy vấn để xem dữ liệu."}
                       </center>
                     ) : columns.join() === "value" ? (
                       <div className="total">

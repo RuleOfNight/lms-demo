@@ -7,12 +7,13 @@ import time
 from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi.encoders import jsonable_encoder
 from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import ValidationError
 from starlette.concurrency import run_in_threadpool
 
-from backend import comments, conversation
+from backend import comments, conversation, insight
 from backend import policy as p
 from backend import studio
 from backend.llm import cross, optimized
@@ -83,10 +84,11 @@ def catalog(user: str):
 
 @app.get("/api/examples")
 def examples(user: str):
-    items = model.samples(identity(user))
-    if user == "admin":
-        return items
-    return [(question, {"dataset": spec["dataset"]}) for question, spec in items]
+    u = identity(user)
+    items = model.samples(u)
+    if user != "admin":
+        items = [(question, {"dataset": spec["dataset"]}) for question, spec in items]
+    return [(q, {"insight": kind}) for q, kind in insight.questions(u)] + items
 
 
 # Sample questions summarized on the chat start screen.
@@ -138,6 +140,7 @@ def pipeline(action, u, body, start, *, progress=None):
     paid = False
     key = None
     followup = None
+    analysis = None
 
     def step(n, fn):
         nonlocal index
@@ -151,6 +154,16 @@ def pipeline(action, u, body, start, *, progress=None):
             return out
         finally:
             stages[n - 1]["ms"] = round((time.perf_counter() - stamp) * 1000, 3)
+
+    def finish(code):
+        result["cost"] = estimate(
+            result["provider"] if paid else "manual",
+            result.get("usage", {}),
+        )
+        result["ms"] = round((time.perf_counter() - start) * 1000, 3)
+        return JSONResponse(
+            jsonable_encoder(result, exclude_unset=True), status_code=code
+        )
 
     index = 0
     code = 200
@@ -200,9 +213,10 @@ def pipeline(action, u, body, start, *, progress=None):
             requested = re.findall(r"\b\d{1,2}[A-Z]\d+\b", prompt.upper())
 
             constraints = {}
+            result["usage"] = {}
 
             def select_tools():
-                nonlocal followup
+                nonlocal followup, analysis, paid
                 # Early feedback only. The complete DSL is independently authorized below.
                 if not set(requested) <= set(u["classes"]):
                     raise p.Denied(
@@ -215,10 +229,36 @@ def pipeline(action, u, body, start, *, progress=None):
                     re.I,
                 ):
                     raise p.Denied("Bạn không có quyền xem điểm Ngữ văn.")
-                constraints.update(cross.preflight(prompt, u))
-                followup = conversation.resolve(
-                    prompt, u, token, constraints, requested, result, thread
-                )
+                kind, sure = insight.match(prompt)
+                if (kind or sure) and studio.route(prompt, u, registry, lambda *_: 0):
+                    # Published datasets such as tuition have no class analysis.
+                    kind, sure = None, False
+                if kind and sure:
+                    # A comparison may name two terms. insight.plan checks them.
+                    constraints.update(
+                        cross.preflight(re.sub(insight.PERIOD, " ", prompt), u)
+                    )
+                else:
+                    constraints.update(cross.preflight(prompt, u))
+                    followup = conversation.resolve(
+                        prompt, u, token, constraints, requested, result, thread
+                    )
+                    unsure = (kind or sure) and not followup and provider != "mock"
+                    kind = None
+                    if unsure:
+                        paid = True
+                        kind = insight.classify(prompt, u, provider, result["usage"])
+                        route["classified"] = kind or "lookup"
+                if kind:
+                    p.require(
+                        not constraints["schoolwide"],
+                        "Mỗi lần mình phân tích được một lớp. Bạn muốn xem lớp nào?",
+                    )
+                    analysis = insight.plan(
+                        kind, prompt, u, requested, constraints["subjects"]
+                    )
+                    route["method"] = insight.KINDS[kind]
+                    return {"retrieved": [], "analysis": kind}
                 if followup:
                     student, query = followup
                     if query.get("class_name"):
@@ -251,10 +291,38 @@ def pipeline(action, u, body, start, *, progress=None):
                 return decision
 
             selected = step(3, select_tools)["retrieved"]
+            if analysis:
+                step(4, lambda: vars(analysis))
+                paid = paid or provider != "mock"
+                found = insight.run(step, analysis, prompt, u, provider, result["usage"])
+                students = found.pop("students")
+                route["source"] = "model" if provider != "mock" else "rule"
+                if found["written_by"] == "model" or found["rejected"]:
+                    route["attempts"] = min(2, len(found["rejected"]) + 1)
+                if students:
+                    result["context"] = conversation.remember(
+                        conversation.Context(
+                            conversation.owner(u),
+                            "current_semester"
+                            if analysis.period == p.periods[-1]
+                            else analysis.period,
+                            tuple(students),
+                        ),
+                        thread,
+                        token,
+                    )
+                elif thread and not token:
+                    conversation.forget(u, thread)
+                result.update(
+                    answer=found["answer"],
+                    table=found["table"],
+                    operation=insight.KINDS[analysis.kind],
+                    suggestion=insight.suggest(analysis, u, students),
+                )
+                return finish(200)
 
             def generate():
                 nonlocal key, paid
-                result["usage"] = {}
                 if followup:
                     route.update(source="rule", selected=selected[0])
                     return {"tool": selected[0], "arguments": followup[1]}
@@ -425,14 +493,7 @@ def pipeline(action, u, body, start, *, progress=None):
         if "context" in result:
             # The question was clear except for which student in the list.
             result["suggestion"] = "Bạn thứ 1"
-    result["cost"] = estimate(
-        result["provider"] if paid else "manual",
-        result.get("usage", {}),
-    )
-    result["ms"] = round((time.perf_counter() - start) * 1000, 3)
-    from fastapi.encoders import jsonable_encoder
-
-    return JSONResponse(jsonable_encoder(result, exclude_unset=True), status_code=code)
+    return finish(code)
 
 
 def client_result(response, user):
@@ -447,6 +508,8 @@ def client_result(response, user):
             "context",
             "suggestion",
             "answer",
+            "operation",
+            "table",
             "error",
             "ms",
         )
