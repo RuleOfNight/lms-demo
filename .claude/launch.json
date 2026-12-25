@@ -35,6 +35,15 @@
       "port": 8001
     },
     {
+      "name": "app-postgres",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": [
+        "/c",
+        "set DATABASE=postgres&&set POSTGRES_URL=postgresql+psycopg://lms_chatbot:lms-demo-chatbot@127.0.0.1:5433/lms&&.venv\\Scripts\\python.exe -m uvicorn main:app --port 8003"
+      ],
+      "port": 8003
+    },
+    {
       "name": "nhan-xet",
       "runtimeExecutable": ".venv/Scripts/python.exe",
       "runtimeArgs": [

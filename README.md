@@ -128,6 +128,30 @@ $env:CLICKHOUSE_PASSWORD = "lms-demo-reader"
 
 Mở http://127.0.0.1:8123/play để gõ SQL, đăng nhập bằng `lms_reader` / `lms-demo-reader` (chỉ đọc). Cổng chỉ mở cho máy này và mật khẩu chỉ dùng cho demo. Mỗi lần chạy, [load.py](clickhouse/load.py) xóa và tạo lại database `lms_demo`.
 
+## Thử với PostgreSQL và RLS
+
+Cần Docker Desktop. Ở chế độ này PostgreSQL quyết định ai đọc được gì, thay cho phần khai báo trong [policy.py](backend/policy.py).
+
+```powershell
+docker compose -f postgres/docker-compose.yml up -d
+.venv/Scripts/python postgres/load.py
+$env:DATABASE = "postgres"
+$env:POSTGRES_URL = "postgresql+psycopg://lms_chatbot:lms-demo-chatbot@127.0.0.1:5433/lms"
+.venv/Scripts/python -m uvicorn main:app --port 8003
+```
+
+- **Table permission:** mỗi vai trò là một role PostgreSQL, được `GRANT` từng bảng. Thiếu quyền trên bảng nào thì công cụ tương ứng không được đưa cho AI.
+- **RLS:** policy lọc theo trường, lớp, kỳ và môn dựa trên bảng phân công giáo viên.
+- **Mỗi truy vấn** chạy trong một transaction chỉ đọc, đặt `app.user_id` và role của người hỏi rồi mới đọc dữ liệu. Xem [postgres.py](backend/query/postgres.py).
+
+Thử thu hồi quyền khi chatbot đang chạy, rồi hỏi “Những học sinh nào có từ 2 lần đi học muộn trở lên?” bằng GVCN 10A1. Chatbot sẽ từ chối. Đổi thành `GRANT ... TO` để trả lại quyền.
+
+```powershell
+docker exec lms-postgres psql -U lms_admin -d lms -c "REVOKE SELECT ON attendance FROM lms_homeroom"
+```
+
+Toàn bộ quyền nằm trong [security.sql](postgres/security.sql). Đây là policy giả định, cần thay bằng policy thật của công ty. [test_postgres.py](tests/test_postgres.py) kiểm tra database tự chặn khi bỏ bộ lọc của ứng dụng, và tự bỏ qua khi PostgreSQL chưa bật. Mỗi lần chạy, [load.py](postgres/load.py) xóa và tạo lại dữ liệu demo. Cổng chỉ mở cho máy này và mật khẩu chỉ dùng cho demo.
+
 ## Hỏi tiếp
 
 Thử với GVCN 10A1 ở chế độ ngoại tuyến.

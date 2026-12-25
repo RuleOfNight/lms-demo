@@ -7,7 +7,7 @@
 - Phản hồi natural dành cho Admin có routing.authorized, retrieved, selected và executed. selected có thể khác executed nếu lời gọi bị từ chối. Chỉ ghi executed sau khi truy vấn thành công. JSON thủ công bỏ qua định tuyến. Xem [báo cáo thử nghiệm](ROUTING.md).
 - backend/app.py giới hạn kích thước, xác định người dùng, chọn công cụ và kiểm tra tên công cụ khớp tập dữ liệu. Hai đường vào dùng chung các bước 5–12. Bước bỏ qua không ghi thời gian giả. Số đo phía máy chủ dùng perf_counter, không gồm thời gian truyền về trình duyệt.
 - compiler.py dựng Select từ lượt ghi danh nối học sinh và lớp. Mọi phép lọc nghiệp vụ được ghép sau các ràng buộc bắt buộc. Truy vấn con tương quan đọc điểm theo lượt và môn, đếm nhận xét hoặc sự kiện chuyên cần riêng. Chỉ khi nhóm theo môn mới kết hợp với danh sách môn được phép. COUNT DISTINCT dùng mã học sinh. Bản xem trước dùng tham số có tên, khi chạy SQLAlchemy tự chuyển sang kiểu tham số của trình điều khiển.
-- executor.py mở SQLite chỉ đọc cho mỗi lần chạy. main.tsx hiển thị bảng, số tổng hợp và nhật ký. Không có máy chủ MCP.
+- executor.py mở SQLite chỉ đọc cho mỗi lần chạy. Với PostgreSQL, [postgres.py](../backend/query/postgres.py) đọc quyền của người hỏi và chạy truy vấn dưới role của họ, xem [SECURITY.md](SECURITY.md). main.tsx hiển thị bảng, số tổng hợp và nhật ký. Không có máy chủ MCP.
 
 ## Giao diện HTTP
 

@@ -1,0 +1,20 @@
+# Local PostgreSQL with mock data only. The port is open to this machine only,
+# and these demo passwords must not be reused anywhere else.
+name: lms-postgres
+services:
+  postgres:
+    image: postgres:17
+    container_name: lms-postgres
+    ports:
+      - "127.0.0.1:5433:5432"
+    environment:
+      POSTGRES_USER: lms_admin
+      POSTGRES_PASSWORD: lms-demo-admin
+      POSTGRES_DB: lms
+      # Sorts text by code point, the same order as SQLite.
+      POSTGRES_INITDB_ARGS: "--locale-provider=builtin --locale=C.UTF-8"
+    mem_limit: 1g
+    volumes:
+      - data:/var/lib/postgresql/data
+volumes:
+  data:

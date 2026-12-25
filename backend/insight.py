@@ -841,7 +841,7 @@ def run(step, ask, prompt, u, provider, usage):
     raw = []
 
     def read():
-        raw.extend(executor.execute(s) for s in statements)
+        raw.extend(executor.execute(s, u["id"]) for s in statements)
         return dict(queries=len(raw), rows=sum(map(len, raw)))
 
     step(11, read)

@@ -104,7 +104,7 @@ def mirror():
 
 def schema_engine():
     # Keep one engine object, because discover() caches its result by engine.
-    return mirror() if executor.database() == "clickhouse" else executor.engine
+    return executor.engine if executor.database() == "sqlite" else mirror()
 
 
 def scan():
@@ -221,7 +221,11 @@ def publish(dataset: str, revision: str, action: str):
 def context(user):
     with lock:
         items = {
-            d: i for d, i in read().items() if i["live"] and user["id"] in i["readers"]
+            d: i
+            for d, i in read().items()
+            if i["live"]
+            and user["id"] in i["readers"]
+            and executor.can_read(user["id"], i["source"])
         }
         if not items:
             return user

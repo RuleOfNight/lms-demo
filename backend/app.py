@@ -11,6 +11,7 @@ from fastapi.encoders import jsonable_encoder
 from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import ValidationError
+from sqlalchemy.exc import SQLAlchemyError
 from starlette.concurrency import run_in_threadpool
 
 from backend import comments, conversation, insight
@@ -51,7 +52,12 @@ app.include_router(comments.router)
 def identity(user):
     if user not in p.users:
         raise HTTPException(403, "Danh tính không hợp lệ.")
-    return studio.context(p.users[user])
+    try:
+        return studio.context(executor.context(p.users[user]))
+    except p.Denied as error:
+        raise HTTPException(403, str(error))
+    except (RuntimeError, SQLAlchemyError):
+        raise HTTPException(503, "Chưa đọc được quyền từ database.")
 
 
 @app.get("/api/health")
@@ -124,7 +130,8 @@ def overview(user: str):
         # Same validation and access rules as a typed question.
         q = p.Query.model_validate({**count, "operation": "count"}, context=u)
         plan = p.make_plan(q, p.authorize(q, u))
-        rows = executor.execute(compiler.build(plan, studio.resolver(q.dataset, u)))
+        stmt = compiler.build(plan, studio.resolver(q.dataset, u))
+        rows = executor.execute(stmt, u["id"])
         items.append(dict(count=rows[0]["value"], label=label, question=question))
     return {"room": u["classes"][0], "items": items}
 
@@ -454,7 +461,7 @@ def pipeline(action, u, body, start, *, progress=None):
                 ),
             )
             if action != "compile":
-                rows = step(11, lambda: executor.execute(stmt))
+                rows = step(11, lambda: executor.execute(stmt, u["id"]))
                 if remember and rows:
                     result["details"] = compiler.take_details(q, rows)
                 if action == "natural":
@@ -571,7 +578,7 @@ async def stream_chat(user, body, start):
 @app.post("/api/query/{action}")
 async def query(action: str, user: str, request: Request, stream: bool = False):
     start = time.perf_counter()
-    u = identity(user)
+    u = await run_in_threadpool(identity, user)
     if action not in ("natural", "validate", "compile", "execute"):
         raise HTTPException(404)
     if action != "natural":
