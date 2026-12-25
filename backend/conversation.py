@@ -31,6 +31,8 @@ class Context:
     members: tuple[tuple[int, str], ...] = ()
     # The list that the current student was picked from, for “bạn thứ 2” next.
     among: tuple[tuple[int, str], ...] = ()
+    # The table of an analysis as shown, to put it in another order.
+    sheet: dict | None = None
 
 
 _turns = OrderedDict()
@@ -72,6 +74,7 @@ def remember(context, thread=None, previous=None):
                 "topic": context.topic,
                 "members": context.members,
                 "among": context.among,
+                "sheet": context.sheet,
                 **{
                     k: q.model_dump(exclude_unset=True) if q else None
                     for k, q in (
@@ -99,6 +102,10 @@ def remember(context, thread=None, previous=None):
     return token
 
 
+class Missing(ValueError):
+    """The stored result is gone, for example after a restart."""
+
+
 def recall(token, user, thread=None):
     if thread and token:
         with closing(connect()) as db:
@@ -106,10 +113,10 @@ def recall(token, user, thread=None):
                 "SELECT payload FROM thread_context WHERE owner=? AND school=? AND thread=? AND token=?",
                 (*owner(user), thread, token),
             ).fetchone()
-        p.require(
-            row,
-            "Ngữ cảnh đã thay đổi hoặc không còn. Hãy mở lại cuộc trò chuyện hoặc hỏi lại câu trước.",
-        )
+        if not row:
+            raise Missing(
+                "Ngữ cảnh đã thay đổi hoặc không còn. Hãy mở lại cuộc trò chuyện hoặc hỏi lại câu trước."
+            )
         data = json.loads(row[0])
         for k in ("aggregate", "listing"):
             if data.get(k):
@@ -117,10 +124,10 @@ def recall(token, user, thread=None):
         return Context(owner(user), **data)
     with _lock:
         entry = _turns.get(token)
-    p.require(
-        entry and entry[0] > time.monotonic(),
-        "Mình chưa xác định được học sinh. Bạn hỏi lại câu tìm học sinh trước nhé.",
-    )
+    if not entry or entry[0] <= time.monotonic():
+        raise Missing(
+            "Mình chưa xác định được học sinh. Bạn hỏi lại câu tìm học sinh trước nhé."
+        )
     context = entry[1]
     p.permit(context.owner == owner(user))
     return context
@@ -285,6 +292,80 @@ SORT = re.compile(
 )
 
 
+def sort_order(text):
+    """True for lowest first, False for highest first, None for anything else."""
+    # “giảm dần” and “từ cao đến thấp” are enough on their own.
+    order = SORT.fullmatch(text) or SORT.fullmatch("xep " + text)
+    if not order:
+        return None
+    return (order[1] or order[2]) in ("thap", "be", "nho", "it", "kem", "tang")
+
+
+def figure(cell):
+    try:
+        return float(cell["text"].replace("\u2212", "-").replace(",", "."))
+    except ValueError:
+        return None
+
+
+def sort_sheet(prompt, context):
+    """Put the table of an analysis in another order: (answer, new context) or None."""
+    if not context.sheet:
+        return None
+    table = context.sheet
+    names = [c["name"] for c in table["columns"]]
+    text = normalize(prompt)
+    for said, column in (("diem trung binh", "dtb"), ("so buoi nghi", "nghi")):
+        text = text.replace(said, column)
+    chosen = None
+    for i, name in sorted(enumerate(names), key=lambda x: -len(x[1])):
+        plain = normalize(name).removesuffix(" chung")
+        if i and re.search(rf"\b{plain}\b", text):
+            chosen = i
+            text = re.sub(rf"\b(?:cot )?{plain}(?: chung)?\b", " ", text)
+            break
+    low = sort_order(" ".join(text.split()))
+    if low is None:
+        return None
+    # Marks of the subjects are compared with each other, not with absences.
+    marks = [i for i, c in enumerate(table["rows"][0]) if "percent" in c]
+    if chosen is None:
+        chosen = marks[0] if marks else 1
+    order = list(range(len(table["rows"])))
+    first, last = [], []
+    if marks:
+        first = [
+            i
+            for i in order
+            if normalize(table["rows"][i][0]["text"]).startswith("diem trung binh")
+        ]
+        last = [
+            i
+            for i in order
+            if i not in first and "percent" not in table["rows"][i][marks[0]]
+        ]
+    values = {i: figure(table["rows"][i][chosen]) for i in order}
+    moved = [i for i in order if i not in first and i not in last]
+    last = [i for i in moved if values[i] is None] + last
+    moved = [i for i in moved if values[i] is not None]
+    p.require(len(moved) > 1, "Bảng vừa rồi không có gì để xếp theo cột này.")
+    moved.sort(key=values.get, reverse=not low)
+    order = first + moved + last
+    rows = [table["rows"][i] for i in order]
+    students = context.students
+    if len(students) == len(rows):
+        students = tuple(students[i] for i in order)
+    top, end = (table["rows"][i] for i in (moved[0], moved[-1]))
+    what = f"{len(moved)} " + ("môn" if marks else "học sinh")
+    said = [f"{row[0]['text']} ({row[chosen]['text']})" for row in (top, end)]
+    answer = (
+        f"Mình đã xếp {what} theo cột “{names[chosen]}” "
+        f"{'từ thấp đến cao' if low else 'từ cao đến thấp'}. "
+        f"Đứng đầu là {said[0]}, cuối là {said[1]}."
+    )
+    return answer, replace(context, sheet=dict(table, rows=rows), students=students)
+
+
 def sort_again(context, low):
     direction = "asc" if low else "desc"
     if context.aggregate:
@@ -317,12 +398,12 @@ def sort_again(context, low):
 def resolve(prompt, user, token, request, requested, result, thread=None):
     """Use the previous result only for explicit references or short follow-ups."""
     text = normalize(prompt)
-    if order := SORT.fullmatch(text):
+    low = sort_order(text)
+    if low is not None:
         p.require(
             token,
             "Bạn muốn xếp gì? Ví dụ “Xếp hạng các môn của lớp tôi từ thấp đến cao”.",
         )
-        low = (order[1] or order[2]) in ("thap", "be", "nho", "it", "kem", "tang")
         return sort_again(recall(token, user, thread), low)
     short = re.fullmatch(
         r"(?:(?:the|vay|con|the con|vay con) )?(?:diem )?(?:mon )?(.+?)(?: thi sao| la bao nhieu| bao nhieu| sao)?",

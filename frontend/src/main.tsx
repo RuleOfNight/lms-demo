@@ -39,6 +39,7 @@ import json from "highlight.js/lib/languages/json";
 import "highlight.js/styles/github.css";
 import "./style.css";
 import { Conversation, FillHint, readChat, withStep } from "./Chat";
+import { ContextMeter, ContextNotice, history, isFull } from "./ContextMeter";
 import {
   format,
   labels,
@@ -70,6 +71,7 @@ import "@fontsource-variable/newsreader";
 import "./theme.css";
 import "./paper.css";
 import "./blast.css";
+import "./contextMeter.css";
 import {
   loadThreads,
   saveThread,
@@ -509,7 +511,7 @@ function App() {
   }, [id, users, studio]);
   async function run(action: string, s = prompt, model = provider) {
     const chat = action === "natural";
-    if (busy || (chat && !s.trim())) return;
+    if (busy || (chat && (!s.trim() || isFull(turns)))) return;
     clear();
     finish();
     wait(true);
@@ -569,6 +571,7 @@ function App() {
                   mode: "optimized",
                   thread: threadId,
                   context: context?.token,
+                  history: history(turns),
                 })
               : source,
         },
@@ -976,18 +979,16 @@ function App() {
                     <div className="chatContext">
                       <MessageSquareText /> Hỏi tiếp về{" "}
                       <strong>{context.label}</strong>
-                      <button
-                        title="Bỏ ngữ cảnh"
-                        onClick={() => {
-                          if (active) {
-                            forget(active);
-                            saveRecord({ ...active, context: undefined });
-                          }
-                        }}
-                      >
-                        Bỏ ngữ cảnh
-                      </button>
                     </div>
+                  )}
+                  {!manual && !pending && (
+                    <ContextNotice
+                      turns={turns}
+                      fresh={() => {
+                        resetChat();
+                        input.current?.focus();
+                      }}
+                    />
                   )}
                   <textarea
                     ref={input}
@@ -1102,6 +1103,7 @@ function App() {
                     )}
                     <span className="spacer" />
                     {suggestion && !prompt && <FillHint fill={fill} />}
+                    {!manual && <ContextMeter turns={turns} />}
                     {pending || (playing && !prompt.trim()) ? (
                       <button
                         className="primary skip"
@@ -1123,7 +1125,9 @@ function App() {
                         title={manual ? "Chạy truy vấn" : "Gửi"}
                         aria-label={manual ? "Chạy truy vấn" : "Gửi"}
                         disabled={
-                          busy || (!manual && (!prompt.trim() || loading))
+                          busy ||
+                          (!manual &&
+                            (!prompt.trim() || loading || isFull(turns)))
                         }
                         className="primary"
                         onClick={() => run(manual ? "execute" : "natural")}

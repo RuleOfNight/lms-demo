@@ -13,6 +13,7 @@ import {
   X,
 } from "lucide-react";
 import { Conversation, FillHint, readChat, withStep } from "./Chat";
+import { ContextMeter, ContextNotice, history, isFull } from "./ContextMeter";
 import {
   summarize,
   type Catalog,
@@ -35,6 +36,7 @@ import "@fontsource/be-vietnam-pro/400.css";
 import "@fontsource/be-vietnam-pro/500.css";
 import "@fontsource/be-vietnam-pro/600.css";
 import "./embed.css";
+import "./contextMeter.css";
 
 type User = { id: string; role: string; school: string; classes: string[] };
 type Overview = {
@@ -176,7 +178,7 @@ function Embed() {
   async function ask(text: string) {
     const question = text.trim();
     if (!question || !user) return;
-    if (pending) {
+    if (pending || isFull(turns)) {
       setPrompt((draft) => draft || question);
       return;
     }
@@ -242,6 +244,7 @@ function Embed() {
             mode: "optimized",
             thread: id,
             context: active?.context?.token,
+            history: history(turns),
           }),
         },
       );
@@ -431,6 +434,15 @@ function Embed() {
           {notice}
         </p>
       )}
+      {!failure && !showHistory && !pending && (
+        <ContextNotice
+          turns={turns}
+          fresh={() => {
+            openThread();
+            input.current?.focus();
+          }}
+        />
+      )}
       {!failure && !showHistory && (
         <form
           onSubmit={(event) => {
@@ -470,6 +482,7 @@ function Embed() {
             }}
           />
           {suggestion && !prompt && <FillHint fill={fill} />}
+          <ContextMeter turns={turns} />
           {pending ? (
             <button
               type="button"
@@ -485,7 +498,7 @@ function Embed() {
               className="send"
               aria-label="Gửi"
               title="Gửi"
-              disabled={!ready || !prompt.trim()}
+              disabled={!ready || !prompt.trim() || isFull(turns)}
             >
               <ArrowUp />
             </button>

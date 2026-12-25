@@ -209,6 +209,7 @@ def pipeline(action, u, body, start, *, send=None):
                 token is None or (isinstance(token, str) and len(token) == 32),
                 "Mã ngữ cảnh không hợp lệ.",
             )
+            history = linking.read_history(raw.pop("history", []))
             provider = raw.get("provider", os.getenv("LLM_PROVIDER", "mock"))
             prompt = raw.get("prompt")
             mode = raw.get("mode", "optimized")
@@ -257,18 +258,30 @@ def pipeline(action, u, body, start, *, send=None):
                 hidden.update(found)
                 return text
 
+            def settled():
+                """Whether a rule reads the question without the earlier messages."""
+                try:
+                    kind, sure = insight.match(prompt)
+                    return kind and sure or ranking.match(prompt, u, requested)
+                except ValueError:
+                    return True
+
             def connect():
                 """Complete a follow-up that the fixed rules cannot answer."""
                 nonlocal paid
-                if not linking.continues(prompt, u, requested) or optimized.fast(
-                    prompt, u
+                if optimized.fast(prompt, u) or (
+                    not linking.continues(prompt, u, requested)
+                    and (not history or settled())
                 ):
                     return None
                 try:
                     context = conversation.recall(token, u, thread)
                 except ValueError:
-                    return None
-                if not context.topic or linking.one_student(prompt):
+                    # The messages are enough when the stored result is gone.
+                    context = conversation.Context(
+                        conversation.owner(u), "current_semester"
+                    )
+                if not context.topic and not history:
                     return None
                 try:
                     if conversation.resolve(
@@ -285,14 +298,26 @@ def pipeline(action, u, body, start, *, send=None):
                     raise
                 except ValueError:
                     pass
+                if linking.one_student(prompt) and (context.students or not history):
+                    # The rule asks which student of the list is meant.
+                    return None
+                known = names.everyone(u) if history else None
+                hidden.clear()
+                said = [
+                    tuple(names.mask(x, u, hidden, known)[0] for x in pair)
+                    for pair in history
+                ]
+                question = names.mask(prompt, u, hidden, known)[0]
                 paid = True
-                return linking.link(masked(), u, context, provider, result["usage"])
+                return linking.link(
+                    question, u, context, provider, result["usage"], said
+                )
 
             def select_tools():
                 nonlocal followup, analysis, ranked, named, paid, prompt, members
                 linked = None
                 named = names.match(prompt, u, requested)
-                if token and provider != "mock" and not named:
+                if (token or history) and provider != "mock" and not named:
                     linked = connect()
                 if linked:
                     prompt = names.unmask(linked.question, hidden)
@@ -301,6 +326,9 @@ def pipeline(action, u, body, start, *, send=None):
                     requested[:] = re.findall(r"\b\d{1,2}[A-Z]\d+\b", prompt.upper())
                     trace.done(prompt, text="Nối với câu hỏi trước")
                     trace.begin("ask", "Đọc câu hỏi đầy đủ")
+                    if not members:
+                        # “bạn ấy” may have become a name from an earlier message.
+                        named = names.match(prompt, u, requested)
                 # Early feedback only. The complete DSL is independently authorized below.
                 if not set(requested) <= set(u["classes"]):
                     raise p.Denied(
@@ -394,6 +422,27 @@ def pipeline(action, u, body, start, *, send=None):
                 route.update(decision)
                 return decision
 
+            def reorder():
+                try:
+                    return conversation.sort_sheet(
+                        prompt, conversation.recall(token, u, thread)
+                    )
+                except p.Denied:
+                    raise
+                except conversation.Missing:
+                    return None
+
+            if token and (sorted_sheet := reorder()):
+                text, context = sorted_sheet
+                trace.done(text="Sắp xếp lại bảng vừa xem")
+                route["source"] = "rule"
+                result.update(
+                    answer=text,
+                    table=context.sheet,
+                    operation="Sắp xếp lại bảng",
+                    context=conversation.remember(context, thread, token),
+                )
+                return finish(200)
             selected = step(3, select_tools)["retrieved"]
             if analysis:
                 step(4, lambda: vars(analysis))
@@ -417,7 +466,7 @@ def pipeline(action, u, body, start, *, send=None):
                     route["attempts"] = len(found["rejected"]) + (
                         found["written_by"] == "model"
                     )
-                if students or provider != "mock":
+                if students or found["table"] or provider != "mock":
                     result["context"] = conversation.remember(
                         conversation.Context(
                             conversation.owner(u),
@@ -426,6 +475,7 @@ def pipeline(action, u, body, start, *, send=None):
                             else analysis.period,
                             tuple(students or ()),
                             topic=insight.topic(analysis),
+                            sheet=found["table"],
                         ),
                         thread,
                         token,
@@ -773,7 +823,7 @@ async def query(action: str, user: str, request: Request, stream: bool = False):
         studio.admin(user)
     body = bytearray()
     async for chunk in request.stream():
-        if len(body) + len(chunk) > 16384:
+        if len(body) + len(chunk) > 32768:
             raise HTTPException(413, "Yêu cầu quá dài.")
         body.extend(chunk)
     if stream and action == "natural":

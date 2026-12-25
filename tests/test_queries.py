@@ -514,7 +514,7 @@ def test_bounds_and_classes():
         "natural",
         status=403,
     )
-    assert client.post("/api/query/natural?user=home1", json={"prompt":"x"*17000}).status_code == 413
+    assert client.post("/api/query/natural?user=home1", json={"prompt":"x"*33000}).status_code == 413
     assert client.post("/api/query/execute?user=unknown", json=spec()).status_code == 403
     post(spec(condition(BEH, "between", [80, 50])), status=422)
     assert post(spec(condition(BEH, "between", [0, 100])))["rows"] == [dict(value=40)]

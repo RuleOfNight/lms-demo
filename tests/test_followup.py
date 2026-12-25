@@ -184,3 +184,84 @@ def test_another_name_never_shows_the_previous_student(model, prompt):
     first = say("liệt kê các em Toán dưới 5")
     data = say(prompt, first)
     assert names(first)[0] not in names(data) and names(first)[0] not in data["answer"]
+
+
+def turn(question, data):
+    return {"question": question, "answer": data.get("answer") or data["error"]}
+
+
+def test_every_message_is_sent_without_names(model):
+    first = say("bạn Lan điểm Toán bao nhiêu")
+    model.calls = [("unsupported", {})]
+    model.links = [("vẽ cho tôi con mèo", False)]
+    chat = [turn("bạn Lan điểm Toán bao nhiêu", first)]
+    cat = say("vẽ cho tôi con mèo", first, history=chat)
+    chat.append(turn("vẽ cho tôi con mèo", cat))
+    model.links = [("Bạn TEN1 nghỉ mấy buổi?", False)]
+    model.sent.clear()
+    # The stored result is gone, as after a restart. The messages are enough.
+    data = say("quay lại câu đầu tiên, cho xem số buổi vắng", history=chat)
+    assert "Lan nghỉ học" in data["answer"]
+    sent = model.sent[0]
+    assert "vẽ cho tôi con mèo" in sent and "TEN1" in sent and "Lan" not in sent
+    assert not any(name in sent for name in names(first))
+
+
+def test_full_names_in_answers_are_hidden():
+    u = main.identity("home1")
+    known = main.names.everyone(u)
+    hidden = {}
+    text = "5 em đầu là " + ", ".join(known[:5]) + ". " + known[7].upper()
+    sent = main.names.mask(text, u, hidden, known)[0]
+    assert not any(w in sent for name in known[:5] for w in name.split())
+    assert main.names.unmask(sent, hidden) == text
+    # The same student keeps the same code in the next message.
+    assert main.names.mask(known[0], u, hidden, known)[0] == "TEN1"
+
+
+def test_a_full_chat_is_refused():
+    chat = [{"question": "x" * 2500, "answer": "y" * 5000}]
+    data = ask(
+        "Lớp tôi có bao nhiêu học sinh?", provider="mock", history=chat, status=422
+    )
+    assert "đã đầy" in data["error"]
+    ask("Tình hình lớp tôi?", provider="mock", history=[{"question": 1}], status=422)
+
+
+def test_missing_group_is_not_the_whole_class(model):
+    model.links = [("Học sinh nào nghỉ nhiều nhất?", True)]
+    chat = [{"question": "Tình hình lớp tôi", "answer": "Lớp ổn."}]
+    data = say("trong mấy em đó ai nghỉ nhiều nhất", history=chat, status=422)
+    assert "nhóm học sinh" in data["error"]
+
+
+@pytest.mark.parametrize("provider", ["mock", "openai"])
+def test_analysis_table_can_be_sorted(model, monkeypatch, provider):
+    monkeypatch.setattr(insight, "write", lambda *a: (None, []))
+
+    def then(prompt, before=None):
+        context = before and before["context"]
+        return ask(prompt, "home1", provider=provider, context=context)
+
+    def column(data, i):
+        cells = [r[i] for r in data["table"]["rows"][1:9]]
+        return [main.conversation.figure(c) for c in cells]
+
+    first = then("Tình hình lớp tôi kỳ này thế nào?")
+    down = then("sắp xếp giảm dần", first)
+    assert down["table"]["rows"][0] == first["table"]["rows"][0]
+    assert down["table"]["rows"][9:] == first["table"]["rows"][9:]
+    assert column(down, 2) == sorted(column(first, 2), reverse=True)
+    up = then("xếp theo thay đổi tăng dần", down)
+    assert column(up, 3) == sorted(column(first, 3))
+    assert "“Thay đổi” từ thấp đến cao" in up["answer"]
+    assert column(then("từ cao đến thấp", up), 2) == column(down, 2)
+    assert model.sent == []
+
+
+def test_sorted_students_keep_their_position(model, monkeypatch):
+    monkeypatch.setattr(insight, "write", lambda *a: (None, []))
+    first = say("Bạn nào tiến bộ nhất?")
+    data = say("xếp theo nghỉ giảm dần", first)
+    one = say("bạn thứ 1 nghỉ mấy buổi", data)
+    assert one["rows"][0][p.NAME] == data["table"]["rows"][0][0]["text"].split(" (")[0]

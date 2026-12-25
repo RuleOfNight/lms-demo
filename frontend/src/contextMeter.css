@@ -1,0 +1,69 @@
+.contextMeter {
+  position: relative;
+  flex: none;
+  align-self: center;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  color: var(--muted);
+}
+.contextMeter > svg {
+  width: 18px;
+  height: 18px;
+  transform: rotate(-90deg);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.5;
+}
+.contextMeter circle:first-child {
+  opacity: 0.25;
+}
+.contextMeter.high {
+  color: #b3372b;
+}
+.contextTip {
+  position: absolute;
+  right: -8px;
+  bottom: calc(100% + 8px);
+  z-index: 5;
+  display: none;
+  gap: 2px;
+  padding: 9px 13px;
+  border-radius: 10px;
+  background: #1d1c1a;
+  color: #fff;
+  font-size: 12.5px;
+  line-height: 1.45;
+  text-align: center;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.contextTip span {
+  color: #c9c5bd;
+}
+.contextMeter:hover .contextTip,
+.contextMeter:focus .contextTip {
+  display: grid;
+}
+.contextNotice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 13px;
+}
+.contextNotice button {
+  flex: none;
+  padding: 5px 10px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  font-size: 13px;
+}
+.composerBox .contextNotice {
+  margin: 0 0 6px 4px;
+}
+.embed > .contextNotice {
+  padding: 0 18px 8px;
+}

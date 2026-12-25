@@ -328,19 +328,47 @@ def without_codes(prompt):
     )
 
 
-def mask(prompt, u):
+def everyone(u):
+    """Full names in the allowed classes, for every term the person may see."""
+    return list(
+        dict.fromkeys(n for t in u["periods"] for n in roster(u, u["classes"], t))
+    )
+
+
+def mask(prompt, u, hidden=None, known=None):
     """Replace student names before a question goes to the model.
 
     Return (text, {placeholder: typed name}). Names of the person's own classes
     are known. Others are recognised by their capital letters and their place.
+    Several texts can share `hidden`, so that a name keeps its code. With `known`,
+    full names are replaced wherever they stand, as in an earlier answer.
     """
-    prompt = unicodedata.normalize("NFC", prompt)
+    hidden = {} if hidden is None else hidden
+    # Private characters stand in until the end, because spans() reads letters.
+    prompt = re.sub("[\ue000-\uf8ff]", "", unicodedata.normalize("NFC", prompt))
+
+    def code(name):
+        for key, value in hidden.items():
+            if value.lower() == name.lower():
+                return chr(0xE000 + int(key[3:]))
+        hidden[f"TEN{len(hidden) + 1}"] = name
+        return chr(0xE000 + len(hidden))
+
+    def done(text):
+        return re.sub("[\ue000-\uf8ff]", lambda m: f"TEN{ord(m[0]) - 0xE000}", text)
+
+    if known:
+        full = "|".join(map(re.escape, sorted(known, key=len, reverse=True)))
+        prompt = re.sub(rf"(?i)(?<!\w)(?:{full})(?!\w)", lambda m: code(m[0]), prompt)
     options = spans(prompt, without_codes(prompt))
     if not options:
-        return prompt, {}
-    known = [
-        name for period in u["periods"][-2:] for name in roster(u, u["classes"], period)
-    ]
+        return done(prompt), hidden
+    if known is None:
+        known = [
+            name
+            for period in u["periods"][-2:]
+            for name in roster(u, u["classes"], period)
+        ]
     places = []
     for words, i, end, marker, big, topic, run in options:
         found = find([w for _, _, w in words[i:end]], known, prompt)[0]
@@ -348,16 +376,14 @@ def mask(prompt, u):
             continue
         if found or marker and big and run:
             places.append((words[i][0], words[end - 1][1]))
-    hidden, text, last = {}, "", 0
+    text, last = "", 0
     # The longest name wins where two overlap.
     for start, stop in sorted(places, key=lambda x: (x[0], -x[1])):
         if start < last:
             continue
-        code = f"TEN{len(hidden) + 1}"
-        hidden[code] = prompt[start:stop]
-        text += prompt[last:start] + code
+        text += prompt[last:start] + code(prompt[start:stop])
         last = stop
-    return text + prompt[last:], hidden
+    return done(text + prompt[last:]), hidden
 
 
 def unmask(value, hidden):
