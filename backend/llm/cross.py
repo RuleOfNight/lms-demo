@@ -6,8 +6,18 @@ from backend import policy as p
 from backend.llm.routing import normalize
 
 
+# Words that look like a subject or a metric once their accents are removed.
+LOOKALIKES = re.compile(
+    r"\b(?:toàn|vẫn|muốn|nghĩ|vâng|vàng|nghị|nghi|nghỉ hè|tính toán|hoàn toàn|an toàn|phát sinh)\b"
+    r"|\bphản hồi (?=giúp|nhanh)|\blịch sử (?=nghỉ|đi|đóng|điểm|vắng|chuyên cần)"
+)
+
+
 def intent(prompt, user, dataset):
-    text = normalize(re.sub(r"\b(toàn|vẫn|muốn|nghĩ)\b", " ", prompt.lower()))
+    # A student may be called Văn Minh, which is not the conduct score.
+    prompt = re.sub(r"\b[A-ZĐ]\w* Văn Minh\b", " ", prompt)
+    text = normalize(LOOKALIKES.sub(" ", prompt.lower()))
+    text = re.sub(r"\b(?:hoan toan|tinh toan|toan (?=bo|lop|truong))\b", " ", text)
 
     text = re.sub(r"\b(thanh|quyet|ke) toan\b", " ", text)
 
@@ -19,6 +29,15 @@ def intent(prompt, user, dataset):
     text = re.sub(r"\bhoc sinh (?=hoc\b)", "em ", text)
     text = re.sub(r"\b(anh van|mon anh|diem anh)\b", "tieng anh", text)
     subjects = [k for k, v in p.subjects.items() if matches(normalize(v))]
+    for alias, key in [
+        ("ly", "physics"),
+        ("hoa", "chemistry"),
+        ("sinh", "biology"),
+        ("su", "history"),
+        ("dia", "geography"),
+    ]:
+        if key not in subjects and matches(f"(?:mon|diem) {alias}"):
+            subjects.append(key)
     if matches("mon van|diem van(?! minh)") and "literature" not in subjects:
         subjects.append("literature")
     required = []
@@ -52,7 +71,10 @@ def intent(prompt, user, dataset):
         disjunction=bool(matches("hoac|hay la")),
         count=bool(
             matches(
-                "may ban|may dua|may em|bao nhieu (ban|hs|hoc sinh|em|dua)|so ban|so hoc sinh"
+                # “trong số học sinh đó” and “mấy em nào” ask who, not how many.
+                "may (?:ban|dua|em)(?! (?:nao|nay|do|ay|kia))"
+                "|bao nhieu (ban|hs|hoc sinh|em|dua)"
+                "|(?<!trong )so (?:ban|hoc sinh)"
             )
         )
         and not matches("binh quan|trung binh|tong tien|tong cong|liet ke|danh sach"),
@@ -116,7 +138,7 @@ def preflight(prompt, user):
         ):
             raise p.Denied("Không có quyền xem trường khác.")
     schoolwide = bool(
-        has("toan truong|ca truong|tat ca (?:hoc sinh )?(?:trong )?truong")
+        has("(?:toan truong|ca truong|tat ca (?:hoc sinh )?(?:trong )?truong)(?! hop)")
     )
     if schoolwide:
         p.permit("my_school" in user["scopes"])
@@ -138,6 +160,14 @@ def preflight(prompt, user):
         "thap nhat|cao nhat|nhieu nhat|it nhat la bao nhieu"
     ):
         op = "count"
+    # The operation is certain only when no other word points elsewhere.
+    unclear = dict(
+        sum="ai|(?:em|ban|hs|hoc sinh|dua) nao|(?<!khong lay )(?<!khong tinh )trung binh|bao nhieu (?:em|ban|hs|hoc sinh)|(?:cao|thap|nhieu|it) nhat",
+        list="bao nhieu|may (?:em|ban|dua)|so (?:em|hs|hoc sinh)|trung binh",
+        count="(?:em|ban|dua|hs|hoc sinh) nao|ai|ten|cho xem|nhung",
+    )
+    if op and has(unclear[op]):
+        op = None
     if op:
         p.permit(op in user["operations"])
     return dict(

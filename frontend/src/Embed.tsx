@@ -177,7 +177,7 @@ function Embed() {
     const question = text.trim();
     if (!question || !user) return;
     if (pending) {
-      setPrompt(question);
+      setPrompt((draft) => draft || question);
       return;
     }
     finish();
@@ -257,8 +257,8 @@ function Embed() {
         data,
       );
     } catch {
-      if (abort.signal.aborted) setPrompt(question);
-      else
+      setPrompt((draft) => draft || question);
+      if (!abort.signal.aborted)
         respond(
           "Mình chưa kết nối được với máy chủ. Bạn thử gửi lại nhé.",
           true,

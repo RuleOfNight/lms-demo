@@ -4,6 +4,7 @@ import math
 import os
 import re
 import time
+import unicodedata
 from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI, HTTPException, Request
@@ -14,13 +15,15 @@ from pydantic import ValidationError
 from sqlalchemy.exc import SQLAlchemyError
 from starlette.concurrency import run_in_threadpool
 
-from backend import comments, conversation, insight
+from backend import comments, conversation, followup as linking, insight
+from backend import names
 from backend import policy as p
 from backend import ranking, studio
 from backend.llm import cross, optimized
 from backend.llm import providers as model
 from backend.llm.examples import examples as catalog_examples
 from backend.llm.pricing import estimate
+from backend.llm.routing import normalize
 from backend.paths import DIST
 from backend.query import compiler, executor
 from backend.query.answer import answer, when
@@ -153,6 +156,11 @@ def pipeline(action, u, body, start, *, send=None):
     followup = None
     analysis = None
     ranked = None
+    named = None
+    # Student names in the question, by the code that the model sees instead.
+    hidden = {}
+    # Students of the previous result, when the question is only about them.
+    members = ()
     trace = Trace(send)
 
     def step(n, fn):
@@ -212,6 +220,11 @@ def pipeline(action, u, body, start, *, send=None):
                 and 0 < len(prompt.strip()) <= 1500,
                 "Kiểm tra câu hỏi và nhà cung cấp.",
             )
+            # Offline mode must stay offline, whatever the page asks for.
+            p.require(
+                provider in ("mock", os.getenv("LLM_PROVIDER")),
+                "Máy chủ chưa bật AI này. Chọn nguồn trả lời khác trong Cài đặt.",
+            )
             result["provider"] = provider
             result["mode"] = mode
             route = result["routing"] = dict(
@@ -225,13 +238,69 @@ def pipeline(action, u, body, start, *, send=None):
 
             registry = {}
             route["authorized"] = step(2, allowed)
+            prompt = unicodedata.normalize("NFC", prompt)
+            # “10 a2” is class 10A2.
+            prompt = re.sub(
+                r"\b(1[0-2])\s?([A-Za-z])\s?(\d{1,2})\b",
+                lambda m: m[1] + m[2].upper() + m[3],
+                prompt,
+            )
             requested = re.findall(r"\b\d{1,2}[A-Z]\d+\b", prompt.upper())
 
             constraints = {}
             result["usage"] = {}
 
+            def masked():
+                """The question as it may leave the server."""
+                text, found = names.mask(prompt, u)
+                hidden.clear()
+                hidden.update(found)
+                return text
+
+            def connect():
+                """Complete a follow-up that the fixed rules cannot answer."""
+                nonlocal paid
+                if not linking.continues(prompt, u, requested) or optimized.fast(
+                    prompt, u
+                ):
+                    return None
+                try:
+                    context = conversation.recall(token, u, thread)
+                except ValueError:
+                    return None
+                if not context.topic or linking.one_student(prompt):
+                    return None
+                try:
+                    if conversation.resolve(
+                        prompt,
+                        u,
+                        token,
+                        cross.preflight(prompt, u),
+                        requested,
+                        {},
+                        thread,
+                    ):
+                        return None
+                except p.Denied:
+                    raise
+                except ValueError:
+                    pass
+                paid = True
+                return linking.link(masked(), u, context, provider, result["usage"])
+
             def select_tools():
-                nonlocal followup, analysis, ranked, paid
+                nonlocal followup, analysis, ranked, named, paid, prompt, members
+                linked = None
+                named = names.match(prompt, u, requested)
+                if token and provider != "mock" and not named:
+                    linked = connect()
+                if linked:
+                    prompt = names.unmask(linked.question, hidden)
+                    members = linked.students
+                    route["rewritten"] = prompt
+                    requested[:] = re.findall(r"\b\d{1,2}[A-Z]\d+\b", prompt.upper())
+                    trace.done(prompt, text="Nối với câu hỏi trước")
+                    trace.begin("ask", "Đọc câu hỏi đầy đủ")
                 # Early feedback only. The complete DSL is independently authorized below.
                 if not set(requested) <= set(u["classes"]):
                     raise p.Denied(
@@ -244,9 +313,13 @@ def pipeline(action, u, body, start, *, send=None):
                     re.I,
                 ):
                     raise p.Denied("Bạn không có quyền xem điểm Ngữ văn.")
-                ranked = ranking.match(prompt, u, requested)
+                if not members:
+                    ranked = named or ranking.match(prompt, u, requested)
                 if ranked:
-                    constraints.update(cross.preflight(prompt, u))
+                    # A name such as Văn Minh is not a figure.
+                    constraints.update(
+                        cross.preflight(named.rest if named else prompt, u)
+                    )
                     # This query is written by the server, so there is nothing to compare.
                     constraints.update(operation=None, required=[], subjects=[])
                     if ranked.kind == "class":
@@ -255,25 +328,30 @@ def pipeline(action, u, body, start, *, send=None):
                     p.permit(tool in registry)
                     route.update(retrieved=[tool], method=ranked.method)
                     return {"retrieved": [tool]}
-                kind, sure = insight.match(prompt)
+                kind, sure = (None, False) if members else insight.match(prompt)
                 if (kind or sure) and studio.route(prompt, u, registry, lambda *_: 0):
                     # Published datasets such as tuition have no class analysis.
                     kind, sure = None, False
                 if kind and sure:
+                    # “Tình hình của Minh” is about one student, not the class.
+                    p.require(not names.mask(prompt, u)[1], insight.ONE_STUDENT)
                     # A comparison may name two terms. insight.plan checks them.
                     constraints.update(
                         cross.preflight(re.sub(insight.PERIOD, " ", prompt), u)
                     )
                 else:
                     constraints.update(cross.preflight(prompt, u))
-                    followup = conversation.resolve(
-                        prompt, u, token, constraints, requested, result, thread
-                    )
+                    if not linked:
+                        followup = conversation.resolve(
+                            prompt, u, token, constraints, requested, result, thread
+                        )
+                    if followup and followup[0] is None:
+                        members = conversation.recall(token, u, thread).members
                     unsure = (kind or sure) and not followup and provider != "mock"
                     kind = None
                     if unsure:
                         paid = True
-                        kind = insight.classify(prompt, u, provider, result["usage"])
+                        kind = insight.classify(masked(), u, provider, result["usage"])
                         route["classified"] = kind or "lookup"
                 if kind:
                     p.require(
@@ -302,9 +380,9 @@ def pipeline(action, u, body, start, *, send=None):
                 if (
                     len(u["classes"]) > 1
                     and not requested
-                    and not any(
-                        x in prompt.lower()
-                        for x in ["từng lớp", "toàn trường", "các lớp", "tất cả lớp"]
+                    and not constraints["schoolwide"]
+                    and not re.search(
+                        r"\b(?:tung lop|cac lop|tat ca lop)\b", normalize(prompt)
                     )
                 ):
                     raise ValueError("Bạn muốn xem lớp nào? " + ", ".join(u["classes"]))
@@ -325,7 +403,13 @@ def pipeline(action, u, body, start, *, send=None):
                 )
                 paid = paid or provider != "mock"
                 found = insight.run(
-                    step, analysis, prompt, u, provider, result["usage"], trace
+                    step,
+                    analysis,
+                    prompt if provider == "mock" else masked(),
+                    u,
+                    provider,
+                    result["usage"],
+                    trace,
                 )
                 students = found.pop("students")
                 route["source"] = "model" if provider != "mock" else "rule"
@@ -333,14 +417,15 @@ def pipeline(action, u, body, start, *, send=None):
                     route["attempts"] = len(found["rejected"]) + (
                         found["written_by"] == "model"
                     )
-                if students:
+                if students or provider != "mock":
                     result["context"] = conversation.remember(
                         conversation.Context(
                             conversation.owner(u),
                             "current_semester"
                             if analysis.period == p.periods[-1]
                             else analysis.period,
-                            tuple(students),
+                            tuple(students or ()),
+                            topic=insight.topic(analysis),
                         ),
                         thread,
                         token,
@@ -364,7 +449,8 @@ def pipeline(action, u, body, start, *, send=None):
                     route["source"] = "rule"
                     return {"tool": selected[0], "arguments": ranked.query}
                 if provider != "mock":
-                    key = optimized.cache_key(prompt, u, provider, selected)
+                    question = masked()
+                    key = optimized.cache_key(question, u, provider, selected)
                     cached = optimized.lookup(key)
                     if cached:
                         route["source"] = "cache"
@@ -392,7 +478,7 @@ def pipeline(action, u, body, start, *, send=None):
                     route["attempts"] = attempt + 1
                     try:
                         name, args, usage = model.remote(
-                            prompt, u, tools, provider, usage
+                            question, u, tools, provider, usage
                         )
                         if name == "unsupported":
                             return dict(tool=name, arguments={})
@@ -437,9 +523,12 @@ def pipeline(action, u, body, start, *, send=None):
                     operation="Ngoài phạm vi hỗ trợ",
                     suggestion=insight.questions(u)[0][0],
                 )
+                if token:
+                    # The previous result can still be asked about.
+                    result["context"] = token
                 return finish(200)
             p.permit(call["tool"] in selected)
-            raw = call["arguments"]
+            raw = names.unmask(call["arguments"], hidden)
             if route["source"] in ("model", "cache"):
                 raw = optimized.expand(call["tool"], raw, u)
             p.permit(
@@ -480,7 +569,7 @@ def pipeline(action, u, body, start, *, send=None):
         if action == "natural":
             told = Lookup(q, extra, bool(followup and followup[0]))
             trace.done(
-                told.request(),
+                named.goal if named else told.request(),
                 text="Nối với câu hỏi trước"
                 if followup
                 else UNDERSTOOD[route["source"]],
@@ -494,7 +583,9 @@ def pipeline(action, u, body, start, *, send=None):
             trace.begin("read", told.reading())
         if action != "validate":
             remember = action == "natural" and p.NAME in q.fields
-            student = followup[0] if followup else None
+            only = [s for s, _ in members] or None
+            if followup and followup[0] is not None:
+                only = [followup[0]]
 
             def compile_query():
                 nonlocal stmt, compiled
@@ -502,7 +593,7 @@ def pipeline(action, u, body, start, *, send=None):
                     plan,
                     studio.resolver(q.dataset, u),
                     remember=remember,
-                    student=student,
+                    students=only,
                 )
                 compiled = compiler.render(stmt)
                 return str(compiled)
@@ -512,8 +603,13 @@ def pipeline(action, u, body, start, *, send=None):
             step(
                 10,
                 lambda: (
-                    {**compiled.params, "context_student": "[ngữ cảnh]"}
-                    if student is not None
+                    {
+                        k: v
+                        for k, v in compiled.params.items()
+                        if not k.startswith("context_student")
+                    }
+                    | {"context_student": "[ngữ cảnh]"}
+                    if only
                     else compiled.params
                 ),
             )
@@ -525,11 +621,30 @@ def pipeline(action, u, body, start, *, send=None):
                         trace.add(*outcome)
                 if remember and rows:
                     result["details"] = compiler.take_details(q, rows)
+                    if named:
+                        named.codes = result["details"].get("codes")
                 if action == "natural":
-                    context = conversation.capture(u, q, rows, thread, token)
+                    among = ()
+                    if followup and followup[0] is not None:
+                        # Keep the list, so “bạn thứ 2” still works after “bạn thứ 1”.
+                        before = conversation.recall(token, u, thread)
+                        among = before.among or before.students
+                    context = conversation.capture(
+                        u,
+                        q,
+                        rows,
+                        thread,
+                        token,
+                        topic=told.topic(plan, len(members))
+                        if provider != "mock"
+                        else None,
+                        members=members,
+                        among=among,
+                    )
                     if context:
                         result["context"] = context
-                        result["suggestion"] = conversation.suggest(u, q)
+                        if rows:
+                            result["suggestion"] = conversation.suggest(u, q)
                     route["executed"] = "query_" + q.dataset
                     if key and route["source"] == "model":
                         optimized.remember(key, call)
@@ -541,7 +656,7 @@ def pipeline(action, u, body, start, *, send=None):
                         "rows": rows,
                         "answer": ranked.answer(rows, when(q.period))
                         if ranked
-                        else answer(plan, rows, extra),
+                        else answer(plan, rows, extra, len(members)),
                     },
                 )["answer"]
     except Exception as err:
@@ -555,7 +670,7 @@ def pipeline(action, u, body, start, *, send=None):
         elif isinstance(err, ValueError):
             msg = str(err)
         else:
-            msg = "Lỗi xử lý hoặc hết thời gian. Kiểm tra dữ liệu mẫu."
+            msg = "Có lỗi khi xử lý câu hỏi. Bạn thử lại sau ít phút nhé."
             code = 500
         stages[index].update(status="error", error=msg)
         trace.stop(err)

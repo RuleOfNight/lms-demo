@@ -28,8 +28,8 @@ def normalize(text):
     words = re.findall(
         "[a-z]+", "".join(c for c in plain if not unicodedata.combining(c))
     )
-    # “kì” and “kỳ” are the same word.
-    return " ".join("ky" if w == "ki" else w for w in words)
+    # Two spellings of the same word: kì and kỳ, lí and lý.
+    return " ".join({"ki": "ky", "li": "ly"}.get(w, w) for w in words)
 
 
 def features(text):

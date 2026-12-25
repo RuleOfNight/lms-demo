@@ -5,6 +5,7 @@ import re
 import secrets
 import sqlite3
 import time
+import unicodedata
 from collections import OrderedDict
 from contextlib import closing
 from dataclasses import dataclass, replace
@@ -24,6 +25,12 @@ class Context:
     aggregate: p.Query | None = None
     # The query behind a list of students, to show it again in another order.
     listing: p.Query | None = None
+    # What was asked, in the server's own words. The only part a model may see.
+    topic: str | None = None
+    # The students that the previous question was limited to, if any.
+    members: tuple[tuple[int, str], ...] = ()
+    # The list that the current student was picked from, for “bạn thứ 2” next.
+    among: tuple[tuple[int, str], ...] = ()
 
 
 _turns = OrderedDict()
@@ -62,6 +69,9 @@ def remember(context, thread=None, previous=None):
                 "period": context.period,
                 "students": context.students,
                 "metric": context.metric,
+                "topic": context.topic,
+                "members": context.members,
+                "among": context.among,
                 **{
                     k: q.model_dump(exclude_unset=True) if q else None
                     for k, q in (
@@ -116,7 +126,13 @@ def recall(token, user, thread=None):
     return context
 
 
-def capture(user, query, rows, thread=None, previous=None):
+def capture(
+    user, query, rows, thread=None, previous=None, *, topic=None, members=(), among=()
+):
+    if any(c.field == p.NAME for c in p.leaves(query.filters)):
+        # Student names typed in a question are not kept.
+        topic = None
+    about = dict(topic=topic, members=members, among=among)
     # Strip internal columns before rows reach the API or the execution trace.
     if p.NAME in query.fields and rows:
         students = tuple((row.pop("_student"), row.pop("_room")) for row in rows)
@@ -132,6 +148,7 @@ def capture(user, query, rows, thread=None, previous=None):
                 listing=None
                 if any(c.field == p.NAME for c in p.leaves(query.filters))
                 else query,
+                **about,
             ),
             thread,
             previous,
@@ -142,8 +159,12 @@ def capture(user, query, rows, thread=None, previous=None):
         and p.NAME not in p.references(query)
     ):
         return remember(
-            Context(owner(user), query.period, aggregate=query), thread, previous
+            Context(owner(user), query.period, aggregate=query, **about),
+            thread,
+            previous,
         )
+    if topic:
+        return remember(Context(owner(user), query.period, **about), thread, previous)
     if thread and not previous:
         forget(user, thread)
 
@@ -186,9 +207,25 @@ def suggest(user, query):
     return None
 
 
+# “Thu” and “Thư” are names, “thứ 2” is a position. Accents decide when typed, and
+# a position needs its number. Otherwise a name would show another student's marks.
 REFERENCE = re.compile(
-    r"\b(?:ban|em|hoc sinh|hs|nguoi) (?:ay|do|nay|vua roi|vua neu|dau tien|thu|so)\b"
+    r"\b(?:bạn|em|học sinh|hs|người) (?:ấy|đó|này|vừa rồi|vừa nêu|đầu tiên"
+    r"|(?:thứ|số) *(?:\d+|nhất|nhì|hai|ba|tư|bốn|năm))\b"
 )
+BARE_REFERENCE = re.compile(
+    r"\b(?:ban|em|hoc sinh|hs|nguoi) (?:ay|do|nay|vua roi|vua neu|dau tien"
+    r"|(?:thu|so) *(?:\d+|nhat|nhi|hai|ba|tu|bon|nam))\b"
+)
+
+
+def refers(prompt):
+    """Whether one student of the previous result is meant."""
+    text = " ".join(unicodedata.normalize("NFC", prompt).lower().split())
+    pattern = BARE_REFERENCE if text.isascii() else REFERENCE
+    return bool(pattern.search(text))
+
+
 ORDINALS = {"dau tien": 1, "nhat": 1, "hai": 2, "ba": 3, "tu": 4, "bon": 4, "nam": 5}
 ALIASES = {
     "van": "literature",
@@ -292,7 +329,7 @@ def resolve(prompt, user, token, request, requested, result, thread=None):
         text,
     )
     subject = SUBJECTS.get(short[1]) if short and not re.search(r"\d", prompt) else None
-    explicit = REFERENCE.search(text)
+    explicit = refers(prompt)
     term = re.fullmatch(
         r"(?:(?:the|vay|con|the con) )?(?:hoc )?ky (?:truoc|nay)(?: thi sao)?", text
     )
@@ -310,7 +347,30 @@ def resolve(prompt, user, token, request, requested, result, thread=None):
             "Kết quả trước là thống kê. Bạn cần chọn một học sinh trước.",
         )
         return repeat_aggregate(context.aggregate, subject, period)
+    p.require(
+        context.students,
+        "Kết quả trước không có học sinh nào để hỏi tiếp.",
+    )
     index = position(prompt, text)
+    if index is not None and context.among:
+        context = replace(context, students=context.among, among=())
+    p.require(
+        not re.search(r"\btuan (?:nay|truoc|sau)\b|\bhom (?:nay|qua)\b", text),
+        "Dữ liệu hiện chỉ có tổng theo học kỳ, chưa có theo từng ngày hay từng tuần.",
+    )
+    p.require(
+        len(
+            set(
+                re.findall(
+                    r"\b(?:thứ|thu) *(\d+|nhất|nhì|hai|ba|tư|bốn|năm)\b", prompt.lower()
+                )
+            )
+        )
+        < 2,
+        "Mỗi lần mình tra được một học sinh. Bạn hỏi từng bạn giúp mình nhé.",
+    )
+    if index is not None and re.search(r"\btu (?:duoi|cuoi) (?:len|danh sach)\b", text):
+        index = len(context.students) + 1 - index
     subjects = request["subjects"]
     fields = request["required"].copy()
     if not subjects:

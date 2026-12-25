@@ -84,13 +84,43 @@ class Ranking:
         return " ".join(parts)
 
 
+# A ranking answers only when every word of the question is understood. “Môn nào có
+# số buổi vắng cao nhất” has the same shape but asks for something else.
+KNOWN = set(
+    "mon hoc nao lop toi tui minh em chung ta cua kem yeu thap te do dot tot cao gioi "
+    "manh kha nhat den toi len xuong tu xep hang thu cac nhung tung trong la co phai "
+    "chang dung khong ky nay truoc roi hien tai diem trung binh dang vay a nhi nhe di "
+    "cho xem hay ve khoi may bao nhieu so voi khac cung ra sao the dtb ca tat".split()
+)
+
+
+def understood(prompt, text, subjects):
+    plain = re.sub(
+        insight.PERIOD + r"|\b\d{1,2}[A-Za-z]\d+\b|(?i:khối \d+)", " ", prompt
+    )
+    named = {w for s in subjects for w in normalize(p.subjects[s]).split()}
+    named |= {a for a, s in conversation.ALIASES.items() if s in subjects}
+    if set(normalize(plain).split()) - KNOWN - named:
+        return False
+    # “Minh” is a name, “mình” is the teacher.
+    if (
+        re.search(r"(?<=\S )(?:Minh|Dung|Thu|Tu|Kha)\b", prompt)
+        and not prompt.isupper()
+    ):
+        return False
+    return not re.search(
+        r"\bkhong (?:phai|kem|thap|cao)\b|\bdiem (?:cao|thap) nhat (?:cua )?(?:tung|cac|moi) mon\b",
+        text,
+    )
+
+
 def match(prompt, u, requested):
     text = re.sub(r"\blop (?:em|minh|toi|chung toi)\b", "lop", normalize(prompt))
 
     def has(pattern):
         return bool(re.search(rf"\b(?:{pattern})\b", text))
 
-    if conversation.REFERENCE.search(text) or insight.names_a_student(prompt):
+    if conversation.refers(prompt) or insight.names_a_student(prompt):
         return None
     if has(insight.CHANGE) or len(set(re.findall(insight.PERIOD, prompt))) > 1:
         return None
@@ -101,6 +131,9 @@ def match(prompt, u, requested):
         # A threshold or a count asks for something else.
         return None
     if has(CLASS_RANK) and not has("ban|em|hs|hoc sinh|dua|ai"):
+        # Only the overall average is ranked here.
+        if has("mon") or not understood(prompt, text, []):
+            return None
         return rank_classes(prompt, u, requested, has)
     low, high = has(LOW), has(HIGH)
     if low == high or has(STUDENT) or not has("mon"):
@@ -112,8 +145,12 @@ def match(prompt, u, requested):
         if k not in asked and has(rf"mon {alias}(?! minh)|{alias} (?:co phai|la mon)")
     ]
     if has(r"mon (?:hoc )?nao|(?:cac|nhung|tung) mon|xep hang mon"):
-        asked = []
+        if asked:
+            # “Trong Toán, Lý, Hóa môn nào thấp nhất” is about those three only.
+            return None
     elif not (asked and has("co phai|phai chang|la mon|dung la")):
+        return None
+    if not understood(prompt, text, asked):
         return None
     if not set(requested) <= set(u["classes"]):
         return None

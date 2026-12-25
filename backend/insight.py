@@ -59,6 +59,17 @@ HIGHEST = r"(?:gioi|cao|tot|kha|manh) nhat"
 NOW = r"ky nay|bay gio|hien tai|hien nay|hien gio|the nao|ra sao|sao roi|cai thien|tien bo"
 PERSON = r"ban|em|hoc sinh|hs|ai|dua"
 WHO = r"(?:ban|em|hoc sinh|hs|dua) nao|ai|nhung (?:ban|em|hoc sinh)"
+# These words mean that the question may want something else, so a model decides:
+# a negation, a list or a count, another metric, an unknown term, one person.
+DOUBT = (
+    r"khong (?!$|co$)|(?:cham|kem|it) tien bo|liet ke|danh sach|xep|(?:tang|giam) dan"
+    r"|bao nhieu|may (?:ban|em|dua)|so (?:hs|hoc sinh)|nghi|vang|muon|tre|van minh"
+    r"|hanh kiem|nhan xet|nam ngoai|nam truoc|dau nam|cuoi nam|ky (?:mot|hai)"
+    r"|ky truoc va ky nay|lop (?:truong|pho)|cach|(?:cao|thap) nhat .*(?:cao|thap) nhat"
+    r"|moi (?:ban|em|hs)|(?:ban|em|hs|hoc sinh) nao .*(?:diem yeu|yeu .*mon nao|yeu mon nao)"
+    r"|(?:lop|so voi) (?:hoc them|cac lop|lop khac)|len bang|xuong cang? tin"
+    r"|ho tro (?:toi|tui|minh|xuat)|giup do (?:toi|tui|minh)"
+)
 HINT = r"vi sao|tai sao|so sanh|phan tich|goi y|tu van|danh gia|the nao|ra sao|sao roi|xu huong|van de|lam gi|cai thien|on khong|dao nay|gan day"
 PERIOD = r"\b20\d\d-[12]\b"
 
@@ -69,8 +80,15 @@ def has(pattern, text):
 
 def match(prompt):
     """Return (kind, sure). An unsure question is settled by the model."""
+    kind, sure = recognise(prompt)
+    if kind and re.search(rf"\b(?:{DOUBT})", normalize(prompt)):
+        sure = False
+    return kind, sure
+
+
+def recognise(prompt):
     text = re.sub(r"\blop (?:em|minh|toi|chung toi)\b", "lop", normalize(prompt))
-    if conversation.REFERENCE.search(text):
+    if conversation.refers(prompt):
         return None, False
     if (
         has(f"{LOWEST}|{HIGHEST}", text)
@@ -96,6 +114,8 @@ def match(prompt):
 
 
 def names_a_student(prompt):
+    if prompt.isupper():
+        return False
     for word in re.findall(r"(?i:\b(?:bạn|em|học sinh|hs))\s+(?:tên\s+)?(\w+)", prompt):
         plain = normalize(word)
         if word[0].isupper() and plain not in {*conversation.SUBJECTS, "tieng", "ngu"}:
@@ -800,6 +820,13 @@ def rejected(text, facts, kind):
         return "độ dài chưa phù hợp"
     if re.search(r"[*#_`|{}<>]", text):
         return "có ký hiệu định dạng"
+    if re.search(r"\bTEN\d", text):
+        return "nhắc tên đã được che"
+    others = {c.upper() for c in re.findall(r"\b\d{1,2}[A-Za-z]\d+\b", text)}
+    if others - {facts["general"]["Lớp"]}:
+        return "nhắc lớp khác"
+    if re.search(r"https?:|www\.|\w\.(?:com|vn|net|org|example)\b", text, re.I):
+        return "có đường dẫn"
     if re.search(r"\b(?:lười|hư|dốt|ngu|yếu kém|cá biệt|kém cỏi|vô lễ)\b", text, re.I):
         return "có từ dán nhãn học sinh"
     if re.search(
@@ -924,6 +951,17 @@ def goal(ask):
         "attention": "Tìm học sinh nên quan tâm trước",
         "track": f"Theo dõi {ask.count} học sinh {'thấp' if ask.low else 'cao'} nhất kỳ trước",
     }[ask.kind]
+
+
+def topic(ask):
+    """The question for a later follow-up. Holds no student names."""
+    parts = [KINDS[ask.kind], goal(ask), "lớp " + ask.room]
+    if ask.focused:
+        parts.append("môn " + join([p.subjects[s] for s in ask.subjects]))
+    parts.append(
+        "học kỳ này" if ask.period == p.periods[-1] else "học kỳ " + ask.period
+    )
+    return "; ".join(parts)
 
 
 def finding(report):

@@ -284,7 +284,11 @@ def expand(name, args, u):
             where = ["AND", where]
         q["filters"] = group(where)
     for k in ("fields", "sort"):
-        p.require(type(args.get(k, [])) == list, "Cần danh sách cột.")
+        p.require(
+            type(args.get(k, [])) == list
+            and all(isinstance(x, str) for x in args.get(k, [])),
+            "Cần danh sách cột.",
+        )
     cols = args.get("fields", [])
     if cols and args["op"] == "list" and p.NAME not in cols:
         # A list of students is useless without their names.

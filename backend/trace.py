@@ -129,6 +129,22 @@ class Lookup:
         end = "thấp nhất" if self.order.direction == "asc" else "cao nhất"
         return f"{self.label(self.order.field, self.q.subject)} {end}"
 
+    def topic(self, plan, group=0):
+        """The question for a later follow-up. Holds no student names."""
+        rooms = (
+            "toàn trường"
+            if self.q.scope == "my_school"
+            else "lớp " + ", ".join(plan.rooms)
+        )
+        term = (
+            "học kỳ này"
+            if self.q.period == "current_semester"
+            else "học kỳ " + self.q.period
+        )
+        shape = "liệt kê" if self.q.operation == "list" else "tính"
+        text = f"{shape}: {self.request()}; {rooms}; {term}"
+        return f"trong nhóm {group} học sinh đã chọn: {text}" if group else text
+
     def request(self):
         """What the question was understood as."""
         q = self.q

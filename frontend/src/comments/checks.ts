@@ -104,8 +104,18 @@ export function checkRow(
 
 /** Bỏ tên học sinh khỏi phần ghi thêm trước khi gửi cho AI. */
 export function hideNames(text: string, names: string[]) {
-  let out = text;
-  for (const name of names) out = out.replaceAll(name, "em");
+  let out = text.normalize("NFC");
+  for (const name of names)
+    out = out.replaceAll(name, "em").replaceAll(name.toUpperCase(), "em");
+  // “Bạn Hà”, “em Minh”: the first word may be a capital at the start.
+  for (const name of names)
+    out = out.replace(
+      new RegExp(
+        `(?<!\\p{L})([Bb]ạn|[Ee]m) (?:\\p{Lu}\\p{L}* )?${name.split(" ").at(-1)}(?!\\p{L}| \\p{Lu})`,
+        "gu",
+      ),
+      "$1",
+    );
   for (const name of names) {
     const words = name.split(" ");
     for (const part of [words.slice(-2).join(" "), words[words.length - 1]])

@@ -80,6 +80,10 @@ test("che tên", () => {
     "em hay giúp em, em cũng quý em",
   );
   assert.equal(
+    hideNames("Bạn Hà ngoan, em Minh chăm, LÊ MINH ĐỨC tốt", names),
+    "Bạn ngoan, em chăm, em tốt",
+  );
+  assert.equal(
     hideNames("thích đọc về Hà Nội và bình minh", names),
     "thích đọc về Hà Nội và bình minh",
   );

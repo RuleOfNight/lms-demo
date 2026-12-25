@@ -390,7 +390,6 @@ function App() {
     if (mobile) closeRail();
     setPrompt("");
     if (thread) {
-      setProvider(thread.provider);
       set(thread.result);
       warn(thread.result?.error || "");
     }
@@ -604,9 +603,11 @@ function App() {
             ? String(students[0].student_name)
             : `Danh sách ${students.length} học sinh`
           : data.table && data.context
-            ? `Danh sách ${data.table.rows.length} học sinh`
-            : success
-              ? "Thống kê vừa hỏi"
+            ? data.table.columns[0].name === "Họ và tên"
+              ? `Danh sách ${data.table.rows.length} học sinh`
+              : "Phân tích vừa xem"
+            : success && data.rows
+              ? "Kết quả vừa hỏi"
               : context?.label || "";
         nextContext = data.context ? { token: data.context, label } : undefined;
       }
@@ -637,6 +638,7 @@ function App() {
           "Mình chưa kết nối được với máy chủ. Bạn thử gửi lại nhé.",
           true,
         );
+      if (chat) setPrompt(s);
     } finally {
       controller.current = null;
       wait(false);

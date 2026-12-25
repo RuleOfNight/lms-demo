@@ -118,7 +118,7 @@ def wording(extra):
     return label, amount, condition
 
 
-def answer(plan: p.Plan, rows: list[dict], extra: dict) -> str:
+def answer(plan: p.Plan, rows: list[dict], extra: dict, group: int = 0) -> str:
     q = plan.query
     label, amount, condition = wording(extra)
     scope = (
@@ -126,6 +126,9 @@ def answer(plan: p.Plan, rows: list[dict], extra: dict) -> str:
         if len(plan.rooms) == 1
         else ("toàn trường" if q.scope == "my_school" else "các lớp bạn dạy")
     )
+    if group:
+        # The question was only about the students of the previous result.
+        scope = f"nhóm {group} học sinh vừa nêu"
     term = when(q.period)
     context = f"{term}, {scope}"
     where = " " + condition(q.filters) if q.filters else ""
@@ -136,6 +139,8 @@ def answer(plan: p.Plan, rows: list[dict], extra: dict) -> str:
         quantity = ("ít nhất " if limited else "") + number(count)
         if where:
             return f"{term}, {quantity} học sinh {scope}{where}."
+        if count == group:
+            return f"{term}, đây là kết quả của {count} học sinh vừa nêu."
         return f"{context} có {quantity} học sinh."
 
     if not rows:
@@ -172,6 +177,7 @@ def answer(plan: p.Plan, rows: list[dict], extra: dict) -> str:
             score = amount(field, first[field])
             if field in (p.GRADE, p.OVERALL, p.BEH):
                 score += " điểm"
+            score += {p.ABS: " buổi", p.LATE: " lần", p.FB: " nhận xét"}.get(field, "")
             if field == p.OVERALL:
                 score += ", tính trên các môn đã có điểm"
             return f"{term}, {first[p.NAME]} có {ranking} với {score}."

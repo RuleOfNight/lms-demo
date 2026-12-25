@@ -65,6 +65,8 @@ function CopyAnswer({ value }: { value: string }) {
     const timer = setTimeout(() => setCopied(false), 1600);
     return () => clearTimeout(timer);
   }, [copied]);
+  // Browsers offer the clipboard only on HTTPS and localhost.
+  if (!navigator.clipboard) return null;
   return (
     <button
       title="Sao chép câu trả lời"
@@ -162,7 +164,8 @@ export function Conversation({
   }, [pending, last]);
   useLayoutEffect(() => {
     const el = log.current;
-    if (!el || !pinned.current) return;
+    // The start screen is read from the top.
+    if (!el || !pinned.current || (!turns.length && !pending)) return;
     // A large result should reveal the answer and first rows, not jump past the text.
     const answer =
       !pending && !playing && last?.table

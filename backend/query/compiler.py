@@ -151,7 +151,7 @@ def take_details(q, rows):
     return details
 
 
-def build(plan: p.Plan, resolver=expression, *, remember=False, student=None):
+def build(plan: p.Plan, resolver=expression, *, remember=False, students=None):
     # Studio truyền resolver để ánh xạ cả trường mới như học phí sang biểu thức SQL.
     q = plan.query
     joins = Joins(plan)
@@ -175,8 +175,10 @@ def build(plan: p.Plan, resolver=expression, *, remember=False, student=None):
         columns["_room"] = db.room.c.name.label("_room")
         for i, (field, subject) in enumerate(filter_columns(q)):
             columns[f"_filter{i}"] = resolve(field, subject).label(f"_filter{i}")
-    if student is not None:
-        mandatory.append(e.c.student == bindparam("context_student", student))
+    if students is not None:
+        mandatory.append(
+            e.c.student.in_(bindparam("context_student", students, expanding=True))
+        )
     if not q.fields:
         # nullif keeps the metric nullable, so that ClickHouse returns NULL rather
         # than 0 when no student matches. No metric is ever -1.
