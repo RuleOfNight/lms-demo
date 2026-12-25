@@ -4,10 +4,10 @@ import type { Turn } from "./Chat";
 export const contextWindow = 3000;
 const tokens = (text: string) => Math.ceil(Array.from(text).length / 2.5);
 
-/** Every message of the chat. Questions that never reached the server are left out. */
+/** Every message of the chat. Errors are left out: they hold nothing to build on. */
 export const history = (turns: Turn[]) =>
   turns
-    .filter((turn) => turn.ms !== undefined)
+    .filter((turn) => turn.ms !== undefined && !turn.failed)
     .map(({ question, reply }) => ({ question, answer: reply }));
 
 export const usedTokens = (turns: Turn[]) =>

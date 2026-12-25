@@ -1172,7 +1172,8 @@ function App() {
                 )}
                 {focus && !welcome && (
                   <small className="disclaimer">
-                    {u?.school} · Dữ liệu mô phỏng
+                    {u?.school} · Dữ liệu mô phỏng. AI có thể nhầm, bạn nhớ đối
+                    chiếu số liệu.
                   </small>
                 )}
                 {focus && (

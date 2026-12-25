@@ -145,8 +145,8 @@ def quick():
         return dict(thinking=dict(type="disabled"))
 
 
-def call_tool(functions, messages, usage, timeout=45, extra=None):
-    """Return the single tool call of one chat completion. Raises on anything else."""
+def complete(functions, messages, usage, timeout=45, extra=None):
+    """Return the message of one chat completion."""
     base = os.getenv("LLM_BASE_URL") or (
         "http://127.0.0.1:11434/v1"
         if os.getenv("LLM_PROVIDER") == "ollama"
@@ -173,7 +173,13 @@ def call_tool(functions, messages, usage, timeout=45, extra=None):
         details = reported.get("prompt_tokens_details")
         if isinstance(details, dict) and type(details.get("cached_tokens")) is int:
             usage["cached_tokens"] = details["cached_tokens"]
-    calls = data["choices"][0]["message"].get("tool_calls") or []
+    return data["choices"][0]["message"]
+
+
+def call_tool(functions, messages, usage, timeout=45, extra=None):
+    """Return the single tool call of one chat completion. Raises on anything else."""
+    message = complete(functions, messages, usage, timeout, extra)
+    calls = message.get("tool_calls") or []
     if len(calls) != 1:
         raise KeyError()
     call = calls[0]["function"]

@@ -15,10 +15,9 @@ from pydantic import ValidationError
 from sqlalchemy.exc import SQLAlchemyError
 from starlette.concurrency import run_in_threadpool
 
-from backend import comments, conversation, followup as linking, insight
-from backend import names
+from backend import agent, comments, conversation, insight, names, ranking, studio
+from backend import followup as linking
 from backend import policy as p
-from backend import ranking, studio
 from backend.llm import cross, optimized
 from backend.llm import providers as model
 from backend.llm.examples import examples as catalog_examples
@@ -148,6 +147,11 @@ def forget_context(user: str, thread: str):
 CONFUSED = "Mình chưa hiểu chắc câu này. Bạn thử nói rõ muốn xem gì, ví dụ điểm môn nào, số buổi nghỉ hay điểm trung bình, và của lớp nào."
 
 
+def free_answers():
+    """Whether the model writes the answers. Set AI_ANSWERS=off for fixed wording."""
+    return os.getenv("AI_ANSWERS", "on").lower() not in ("off", "0", "false")
+
+
 def pipeline(action, u, body, start, *, send=None):
     stages = [dict(status="skip") for _ in range(12)]
     result = dict(stages=stages, provider="manual")
@@ -157,6 +161,8 @@ def pipeline(action, u, body, start, *, send=None):
     analysis = None
     ranked = None
     named = None
+    # Why the model could not answer, if it was asked and failed.
+    offline = None
     # Student names in the question, by the code that the model sees instead.
     hidden = {}
     # Students of the previous result, when the question is only about them.
@@ -370,9 +376,19 @@ def pipeline(action, u, body, start, *, send=None):
                 else:
                     constraints.update(cross.preflight(prompt, u))
                     if not linked:
-                        followup = conversation.resolve(
-                            prompt, u, token, constraints, requested, result, thread
-                        )
+                        try:
+                            followup = conversation.resolve(
+                                prompt, u, token, constraints, requested, result, thread
+                            )
+                        except p.Denied:
+                            raise
+                        except ValueError:
+                            if offline:
+                                raise p.Notice(offline) from None
+                            raise
+                        if offline and followup and len(prompt.split()) > 8:
+                            # A long request asks for more than one stored figure.
+                            raise p.Notice(offline)
                     if followup and followup[0] is None:
                         members = conversation.recall(token, u, thread).members
                     unsure = (kind or sure) and not followup and provider != "mock"
@@ -431,6 +447,10 @@ def pipeline(action, u, body, start, *, send=None):
                     raise
                 except conversation.Missing:
                     return None
+                except ValueError:
+                    if provider != "mock" and free_answers():
+                        return None
+                    raise
 
             if token and (sorted_sheet := reorder()):
                 text, context = sorted_sheet
@@ -443,6 +463,48 @@ def pipeline(action, u, body, start, *, send=None):
                     context=conversation.remember(context, thread, token),
                 )
                 return finish(200)
+            if provider != "mock" and free_answers():
+                sheet = None
+                if token:
+                    try:
+                        sheet = conversation.recall(token, u, thread).sheet
+                    except conversation.Missing:
+                        token = None
+                paid = True
+                try:
+                    found = step(
+                        4,
+                        lambda: agent.answer(
+                            prompt, u, registry, history, sheet, result["usage"], trace
+                        ),
+                    )
+                except agent.Unavailable as err:
+                    # The fixed rules still answer the usual questions.
+                    offline = str(err)
+                    trace.done("Chưa dùng được, chuyển sang cách trả lời có sẵn")
+                    trace.begin("ask", "Đọc câu hỏi theo quy tắc có sẵn")
+                    provider = "mock"
+                else:
+                    stages[3]["output"] = found.calls
+                    if found.sql:
+                        stages[8] = dict(status="ok", output=";\n\n".join(found.sql))
+                    route.update(source="model", method="AI tự tra cứu và trả lời")
+                    result.update(answer=found.text, operation="AI trả lời")
+                    if found.table:
+                        result["table"] = found.table
+                        result["context"] = conversation.remember(
+                            conversation.Context(
+                                conversation.owner(u),
+                                found.period,
+                                found.students,
+                                sheet=found.table,
+                            ),
+                            thread,
+                            token,
+                        )
+                    elif token:
+                        result["context"] = token
+                    return finish(200)
             selected = step(3, select_tools)["retrieved"]
             if analysis:
                 step(4, lambda: vars(analysis))
@@ -498,6 +560,12 @@ def pipeline(action, u, body, start, *, send=None):
                 if ranked:
                     route["source"] = "rule"
                     return {"tool": selected[0], "arguments": ranked.query}
+                if offline:
+                    local = optimized.fast(prompt, u)
+                    if not local:
+                        raise p.Notice(offline)
+                    route["source"] = "rule"
+                    return dict(tool="query_" + local["dataset"], arguments=local)
                 if provider != "mock":
                     question = masked()
                     key = optimized.cache_key(question, u, provider, selected)

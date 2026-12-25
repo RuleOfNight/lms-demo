@@ -330,7 +330,10 @@ def sort_sheet(prompt, context):
     # Marks of the subjects are compared with each other, not with absences.
     marks = [i for i, c in enumerate(table["rows"][0]) if "percent" in c]
     if chosen is None:
-        chosen = marks[0] if marks else 1
+        numeric = [i for i, c in enumerate(table["columns"]) if c["numeric"]]
+        if not numeric:
+            return None
+        chosen = marks[0] if marks else numeric[0]
     order = list(range(len(table["rows"])))
     first, last = [], []
     if marks:
@@ -356,7 +359,9 @@ def sort_sheet(prompt, context):
     if len(students) == len(rows):
         students = tuple(students[i] for i in order)
     top, end = (table["rows"][i] for i in (moved[0], moved[-1]))
-    what = f"{len(moved)} " + ("môn" if marks else "học sinh")
+    what = f"{len(moved)} " + (
+        "môn" if marks else "học sinh" if names[0] == "Họ và tên" else "dòng"
+    )
     said = [f"{row[0]['text']} ({row[chosen]['text']})" for row in (top, end)]
     answer = (
         f"Mình đã xếp {what} theo cột “{names[chosen]}” "

@@ -25,7 +25,13 @@ def replay(rows):
                     raise ValueError("Không có đề xuất đã lưu.")
                 return call["tool"], call["arguments"], {}
 
-            with patch.object(main.model, "remote", remote):
+            def offline(*args, **kwargs):
+                raise RuntimeError("The replay must not use the network.")
+
+            with (
+                patch.object(main.model, "remote", remote),
+                patch("httpx.post", offline),
+            ):
                 # Offline replay compares internal plans, before the HTTP role filter.
                 response = main.pipeline(
                     "natural",
