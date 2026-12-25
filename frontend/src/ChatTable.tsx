@@ -26,7 +26,7 @@ export const ChatTable = memo(function ChatTable({
       className={
         "chatTable" +
         (data.columns.length > 2 ? " wide" : "") +
-        (data.columns.length > 6 ? " dense" : "")
+        (data.columns.length > 4 ? " dense" : "")
       }
       open
     >

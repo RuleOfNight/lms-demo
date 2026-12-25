@@ -1,4 +1,5 @@
 import json
+import re
 import sqlite3
 import time
 from collections import Counter
@@ -168,17 +169,31 @@ def test_chat_stream():
         assert response.headers["content-type"].startswith("application/x-ndjson")
         events = [json.loads(line) for line in response.iter_lines()]
         final = events.pop()
-        assert events == [{"stage": i + 1} for i in range(len(events))]
-        return len(events), final["status"], final["result"]
+        # Replaying the events gives the steps that come with the answer.
+        steps = {}
+        for event in events:
+            assert set(event) == {"at", "step"} and event["at"] <= len(steps)
+            steps[event["at"]] = event["step"]
+        assert list(steps.values()) == final["result"]["trace"]
+        return list(steps.values()), final["status"], final["result"]
 
-    count, status, first = send(examples[18][0])
-    assert (count, status) == (12, 200)
+    steps, status, first = send(examples[18][0])
+    assert status == 200
+    assert [s["icon"] for s in steps] == ["ask", "access", "read", "sort"]
+    assert steps[0]["detail"] == "1 học sinh có điểm trung bình chung thấp nhất"
+    assert not any("state" in s for s in steps)
+    # Names found in the data and technical details stay out of the steps.
+    told = json.dumps(steps, ensure_ascii=False)
+    assert first["rows"][0]["student_name"] not in told
+    assert not re.search("SELECT|query_|student_|_average", told)
     assert {"stages", "usage", "cost", "routing"}.isdisjoint(first)
     assert first["rows"] == post(examples[18][1])["rows"]
     _, status, followup = send("Điểm Toán của bạn ấy?", first["context"])
     assert status == 200 and "3,00 điểm" in followup["answer"]
-    count, status, denied = send("Điểm Toán lớp 10A2?")
-    assert (count, status) == (3, 403)
+    steps, status, denied = send("Điểm Toán lớp 10A2?")
+    assert status == 403
+    assert [s["icon"] for s in steps] == ["ask", "access"]
+    assert steps[-1]["state"] == "stop"
     assert "rows" not in denied and denied["error"]
 
 

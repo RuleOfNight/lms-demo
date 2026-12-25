@@ -15,7 +15,7 @@ GET /api/health và /api/demo/users công khai trong bản mẫu. GET /api/tools
 
 ## Tiến trình trực tiếp
 
-Giao diện chat gọi `POST /api/query/natural?user=home1&stream=true` và đọc từng dòng NDJSON. Khi bắt đầu một bước, máy chủ gửi số bước, ví dụ `{"stage":4}`. Dòng cuối chứa `status` và `result` tương ứng với mã HTTP và nội dung của API thông thường. Nếu kết nối đã mở, lỗi truy vấn được trả trong dòng cuối. Lỗi trước khi mở luồng dùng HTTP và JSON như cũ.
+Giao diện chat gọi `POST /api/query/natural?user=home1&stream=true` và đọc từng dòng NDJSON. Mỗi khi một bước bắt đầu hoặc xong, máy chủ gửi mô tả của bước đó, ví dụ `{"at":2,"step":{"icon":"read","text":"Đọc điểm Hóa học","detail":"15 học sinh khớp điều kiện","ms":5}}`. `at` là vị trí trong danh sách, tin sau thay tin trước ở cùng vị trí. Câu chữ do [trace.py](../backend/trace.py) viết từ truy vấn đã kiểm tra và kết quả thật, không chứa SQL, tên công cụ hay tên học sinh lấy từ kết quả. Danh sách đầy đủ nằm trong trường `trace` của kết quả. Dòng cuối chứa `status` và `result` tương ứng với mã HTTP và nội dung của API thông thường. Nếu kết nối đã mở, lỗi truy vấn được trả trong dòng cuối. Lỗi trước khi mở luồng dùng HTTP và JSON như cũ.
 
 Trình duyệt hiển thị dần văn bản trong `result.answer` sau khi có kết quả đã kiểm tra quyền. Thời gian hiển thị trên mỗi lượt là thời gian xử lý tại máy chủ, không gồm hiệu ứng gõ chữ. Bỏ tham số `stream` để nhận một phản hồi JSON như trước.
 

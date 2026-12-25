@@ -4,11 +4,15 @@
   line-height: 1.5;
   color: var(--muted);
 }
+.thoughts > p,
 .thoughts > button,
 .cinema .reply .thoughts > button {
-  max-width: 100%;
+  display: flex;
+  align-items: center;
   justify-content: flex-start;
   gap: 10px;
+  width: fit-content;
+  max-width: 100%;
   margin: 0 0 0 -10px;
   padding: 6px 10px;
   font-size: 14px;
@@ -16,17 +20,109 @@
   color: var(--muted);
   border-radius: 8px;
 }
-.latestLog {
+.thoughtsTitle {
   min-width: 0;
-  overflow: hidden;
-}
-.latestLog > span {
-  display: block;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.live .latestLog > span {
+.thoughts > button > svg {
+  width: 15px;
+  height: 15px;
+  transition: transform 0.25s;
+}
+.thoughts.open > button > svg {
+  transform: rotate(180deg);
+}
+.stepDrawer {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 0.28s ease;
+}
+.open > .stepDrawer {
+  grid-template-rows: 1fr;
+}
+
+/* Timeline: icon, what was done and what came out of it, time taken. */
+.stepList {
+  list-style: none;
+  overflow: hidden;
+  min-height: 0;
+  max-width: 540px;
+  margin: 0;
+  padding: 0;
+}
+.stepList li {
+  position: relative;
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) auto;
+  gap: 0 12px;
+  padding: 6px 0 10px;
+}
+.stepList li:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  left: 13.5px;
+  top: 34px;
+  bottom: -6px;
+  width: 1px;
+  background: var(--line);
+}
+.stepIcon {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--soft);
+}
+.stepIcon svg {
+  width: 15px;
+  height: 15px;
+}
+.stepText {
+  display: block;
+  padding-top: 3px;
+  font-weight: 500;
+  color: var(--ink);
+}
+.stepList small {
+  display: block;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+.stepTime {
+  flex: none;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+.stepList .stepTime {
+  padding-top: 4px;
+  font-size: 12.5px;
+}
+.stepList .stop .stepIcon {
+  color: var(--low);
+  border-color: currentColor;
+}
+
+/* Live */
+.live li {
+  animation: stepIn 0.28s ease-out;
+}
+.stepList .run .stepIcon {
+  color: var(--accent);
+  border-color: transparent;
+  background:
+    linear-gradient(var(--surface), var(--surface)) padding-box,
+    conic-gradient(from var(--turn), var(--line) 55%, var(--accent)) border-box;
+  animation: stepTurn 1.1s linear infinite;
+}
+.stepList .run .stepText {
+  width: fit-content;
   color: transparent;
   background: linear-gradient(
       100deg,
@@ -36,85 +132,25 @@
     )
     0 0/250% 100%;
   background-clip: text;
-  animation:
-    logIn 0.16s ease-out,
-    logSweep 1.8s linear infinite;
+  animation: stepSweep 1.8s linear infinite;
 }
-.logTime {
-  flex: none;
-  font-size: 13px;
-  font-variant-numeric: tabular-nums;
-  opacity: 0.85;
+@property --turn {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
 }
-.thoughts > button svg {
-  width: 15px;
-  height: 15px;
-  transition: transform 0.25s;
-}
-.thoughts.open > button svg {
-  transform: rotate(180deg);
-}
-.logDrawer {
-  display: grid;
-  grid-template-rows: 0fr;
-  transition: grid-template-rows 0.28s ease;
-}
-.open > .logDrawer {
-  grid-template-rows: 1fr;
-}
-.logDrawer ol {
-  list-style: none;
-  overflow: hidden;
-  min-height: 0;
-  margin: 0;
-  padding: 0 0 0 1px;
-  max-width: 480px;
-}
-.logDrawer li {
-  position: relative;
-  display: flex;
-  justify-content: space-between;
-  gap: 20px;
-  padding: 4px 0 4px 20px;
-  font-size: 13px;
-}
-.logDrawer li::before {
-  content: "";
-  position: absolute;
-  left: 3px;
-  top: 0;
-  bottom: 0;
-  width: 1px;
-  background: var(--line);
-}
-.logDrawer li:first-child::before {
-  top: 13px;
-}
-.logDrawer li:last-child::before {
-  bottom: calc(100% - 13px);
-}
-.logDrawer li::after {
-  content: "";
-  position: absolute;
-  left: 0;
-  top: 10px;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--muted);
-}
-.logDrawer li:last-child {
-  color: var(--ink);
-}
-.logDrawer li:last-child::after {
-  background: var(--accent);
-}
-@keyframes logIn {
-  from {
-    transform: translateY(5px);
+@keyframes stepTurn {
+  to {
+    --turn: 360deg;
   }
 }
-@keyframes logSweep {
+@keyframes stepIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+@keyframes stepSweep {
   from {
     background-position: 100% 0;
   }
@@ -123,7 +159,12 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .live .latestLog > span {
+  .live li,
+  .stepList .run .stepIcon,
+  .stepList .run .stepText {
+    animation: none;
+  }
+  .stepList .run .stepText {
     color: var(--ink);
     background: none;
   }

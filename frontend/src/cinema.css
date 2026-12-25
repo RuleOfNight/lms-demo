@@ -46,6 +46,8 @@
 
 .cinema {
   --blue: var(--accent);
+  --column: 760px;
+  --gap: 20px;
   color: var(--ink);
   background: var(--bg);
   height: 100dvh;
@@ -168,27 +170,37 @@
   background: transparent;
   box-shadow: none;
   border-radius: 0;
-  padding: 0 20px;
+  padding: 0 var(--gap);
   overflow: hidden;
 }
 .cinema :is(.chatViewport, .composerBox, .suggestions, .disclaimer) {
-  width: min(100%, 760px);
+  width: min(100%, var(--column));
 }
 .cinema .chatViewport {
   flex: 1;
   display: flex;
   flex-direction: column;
 }
+/* The log spans the stage so its scrollbar sits at the window edge. */
+.cinema .editor:not(.welcome) .chatViewport {
+  align-self: stretch;
+  width: auto;
+  margin: 0 calc(-1 * var(--gap));
+}
 .cinema .conversation {
   flex: 1;
   min-height: 0;
   max-height: none;
-  padding: 16px 12px 28px;
-  margin: 0 -12px;
+  /* The right side leaves 10px for the scrollbar, in line with the composer. */
+  padding: 16px max(var(--gap) - 10px, 50% - var(--column) / 2 - 10px) 28px
+    max(var(--gap), 50% - var(--column) / 2);
   font-size: 16px;
   line-height: 1.65;
   scrollbar-width: thin;
   scrollbar-color: var(--line) transparent;
+}
+.cinema .conversation > * {
+  max-width: var(--column);
 }
 .cinema .editor.welcome {
   overflow-y: auto;
@@ -552,10 +564,12 @@
   .openLab span {
     display: none;
   }
-  .cinema .editor {
-    padding: 0 16px;
+  .cinema {
+    --gap: 16px;
   }
   .cinema .conversation {
+    /* Phones draw the scrollbar over the page, so it needs no room. */
+    padding-right: var(--gap);
     font-size: 15px;
   }
   .overview {

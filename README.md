@@ -60,7 +60,7 @@ Màn hình chính mở thẳng vào chat, kèm vài con số của lớp. Bấm 
 
 Khi chờ, giao diện hiển thị bước xử lý do máy chủ gửi. **Dừng chờ** ngắt kết nối ở trình duyệt và khôi phục câu hỏi. Yêu cầu đã gửi đến nhà cung cấp vẫn có thể hoàn tất và tính phí. Khi chữ đang hiện dần, nhấn **Hiện toàn bộ** để đọc ngay. Nếu thiết bị bật giảm chuyển động, câu trả lời hiện ngay từ đầu.
 
-Các bước xử lý thu gọn thành một dòng. Bấm vào dòng đó để xem bốn bước. Bảng kết quả nằm ngay dưới câu trả lời, mỗi trang tối đa 10 dòng, điểm dưới 5 được tô đỏ. Số thứ tự học sinh được giữ liên tục qua các trang để hỏi tiếp. Bấm tiêu đề bảng để thu gọn. Chọn **Admin** ở cuối thanh bên để mở **Bảng điều khiển**, xem 12 bước kỹ thuật, SQL, chi phí, thử JSON hoặc quản lý Dataset V5. **Quản trị trường** là vai trò tra cứu riêng. Bấm **Mở chat** để quay lại hội thoại.
+Trong lúc chờ, các bước hiện dần theo đúng việc máy chủ đang làm, ví dụ đọc điểm môn nào và có bao nhiêu học sinh khớp. Trả lời xong, các bước thu gọn thành một dòng, bấm vào để xem lại. Bảng kết quả nằm ngay dưới câu trả lời, mỗi trang tối đa 10 dòng, điểm dưới 5 được tô đỏ. Số thứ tự học sinh được giữ liên tục qua các trang để hỏi tiếp. Bấm tiêu đề bảng để thu gọn. Chọn **Admin** ở cuối thanh bên để mở **Bảng điều khiển**, xem 12 bước kỹ thuật, SQL, chi phí, thử JSON hoặc quản lý Dataset V5. **Quản trị trường** là vai trò tra cứu riêng. Bấm **Mở chat** để quay lại hội thoại.
 
 API trả thêm `answer` cùng `rows` sau khi thực thi. [Bước tạo câu trả lời](backend/query/answer.py) diễn đạt kết quả bằng tiếng Việt theo mẫu, không gọi thêm mô hình. Chat và bảng hiển thị điểm với hai chữ số sau dấu phẩy. Dữ liệu trong `rows`, điều kiện lọc và thứ tự xếp hạng vẫn dùng giá trị gốc.
 

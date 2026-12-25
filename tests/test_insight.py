@@ -166,6 +166,22 @@ def test_permissions():
     assert [row[0] for row in cells(data)] == ["Toán"]
 
 
+def test_steps_follow_the_question():
+    told = {}
+    for question in (
+        "Tình hình lớp tôi thế nào?",
+        "Lớp tôi so với kỳ trước ra sao?",
+        "Bạn nào giảm điểm so với kỳ trước?",
+        QUESTION,
+    ):
+        told[question] = [(s["text"], s.get("detail")) for s in ask(question)["trace"]]
+        # The goal and the calculation differ between the four kinds.
+    assert len({steps[0] for steps in told.values()}) == 4
+    assert len({steps[3] for steps in told.values()}) == 4
+    refused = ask("Tình hình lớp 10A2 thế nào?", status=403)["trace"]
+    assert refused[-1]["icon"] == "access" and refused[-1]["state"] == "stop"
+
+
 def test_public_reply_has_no_internal_trace():
     user = main.identity("home1")
     body = json.dumps(dict(prompt="Tôi nên quan tâm bạn nào trước?", provider="mock"))
@@ -175,6 +191,7 @@ def test_public_reply_has_no_internal_trace():
         "answer",
         "operation",
         "table",
+        "trace",
         "context",
         "suggestion",
         "ms",
@@ -230,6 +247,10 @@ def test_model_gets_no_names_and_its_text_is_checked(model, seeded):
     assert f"em {name} trước" in data["answer"] and "HS1]" not in data["answer"]
     assert "AI viết" in data["table"]["note"]
     assert data["table"]["rows"] == offline["table"]["rows"]
+    icons = [s["icon"] for s in data["trace"]]
+    assert icons == ["ask", "access", "read", "calc", "write", "check"]
+    assert "mã" in data["trace"][4]["detail"] and "đầu" in data["trace"][5]["detail"]
+    assert name not in json.dumps(data["trace"], ensure_ascii=False)
     payload = json.dumps(sent, ensure_ascii=False)
     for (student,) in seeded.execute(
         "select distinct s.name from students s join enrollments e on e.student=s.id where e.room=1"
@@ -245,11 +266,27 @@ def test_invented_number_is_retried_then_replaced(model):
     data = ask(QUESTION, provider="openai")
     assert "47" not in data["answer"] and "47" in sent[1]["messages"][-1]["content"]
     assert data["usage"]["prompt_tokens"] == 2000
+    assert "Loại 1 bản nháp" in data["trace"][-1]["detail"]
 
     replies += [bad, bad]
     data = ask(QUESTION, provider="openai")
     assert data["answer"] == offline["answer"]
     assert "chưa viết được" in data["table"]["note"]
+    assert "mẫu" in data["trace"][-1]["detail"]
+
+
+def test_unreachable_model_is_not_tried_twice(model, monkeypatch):
+    offline, calls = ask(QUESTION), []
+
+    def post(url, **kw):
+        calls.append(url)
+        raise httpx.ConnectTimeout("offline")
+
+    monkeypatch.setattr(providers.httpx, "post", post)
+    data = ask(QUESTION, provider="openai")
+    assert len(calls) == 1 and data["answer"] == offline["answer"]
+    assert "Không kết nối" in data["trace"][-1]["detail"]
+    assert "Chưa kết nối" in data["table"]["note"]
 
 
 def test_unclear_question_is_classified_once(model):

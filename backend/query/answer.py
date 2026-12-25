@@ -26,8 +26,8 @@ def join(items, conjunction="và"):
     )
 
 
-def answer(plan: p.Plan, rows: list[dict], extra: dict) -> str:
-    q = plan.query
+def wording(extra):
+    """Return functions that name a field, a value and a condition."""
     labels = {**p.labels, p.OVERALL: "điểm trung bình chung", **extra}
     money = {k for k, v in extra.items() if v.lower().endswith(" (đồng)")}
 
@@ -108,6 +108,12 @@ def answer(plan: p.Plan, rows: list[dict], extra: dict) -> str:
             )
         return f"có {name} {comparison}"
 
+    return label, amount, condition
+
+
+def answer(plan: p.Plan, rows: list[dict], extra: dict) -> str:
+    q = plan.query
+    label, amount, condition = wording(extra)
     scope = (
         "lớp " + plan.rooms[0]
         if len(plan.rooms) == 1

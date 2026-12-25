@@ -160,7 +160,8 @@ def call_tool(functions, messages, usage, timeout=45, extra=None):
         headers=headers,
         json=dict(model=os.environ["LLM_MODEL"], tools=functions, messages=messages)
         | (extra or {}),
-        timeout=timeout,
+        # Writing takes seconds, but an unreachable server should fail early.
+        timeout=httpx.Timeout(timeout, connect=6),
     )
     data = response.raise_for_status().json()
     # A billed response can still fail tool or DSL validation.

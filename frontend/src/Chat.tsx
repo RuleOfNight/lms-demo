@@ -5,7 +5,7 @@ import {
   useLayoutEffect,
   type ReactNode,
 } from "react";
-import { Thoughts, type LogEntry } from "./Thoughts";
+import { LiveThoughts, Thoughts, type Step } from "./Thoughts";
 import { ChatTable, type TableData } from "./ChatTable";
 import { Check, Copy, Table2, ArrowDown } from "lucide-react";
 
@@ -15,27 +15,21 @@ export type Turn = {
   reply: string;
   failed?: boolean;
   ms?: number;
-  log?: LogEntry[];
+  trace?: Step[];
   operation?: string;
   suggestion?: string;
   table?: TableData;
 };
-// The server reports 12 technical stages. People only need these four.
-const phases = [
-  { until: 6, text: "Đọc hiểu câu hỏi" },
-  { until: 7, text: "Kiểm tra quyền" },
-  { until: 11, text: "Tra cứu dữ liệu" },
-  { until: 12, text: "Soạn câu trả lời" },
-];
-function stepLines(log: LogEntry[] = []) {
-  const last = Math.max(0, ...log.map(({ stage }) => stage));
-  const count = last ? phases.findIndex(({ until }) => last <= until) + 1 : 0;
-  return phases.slice(0, count);
+// Later news about a step replaces what was known about it.
+export function withStep(steps: Step[], at: number, step: Step) {
+  const next = steps.slice();
+  next[at] = step;
+  return next;
 }
 
 export async function readChat<T>(
   response: Response,
-  onStage: (stage: number) => void,
+  onStep: (at: number, step: Step) => void,
 ) {
   if (
     !response.headers.get("content-type")?.includes("ndjson") ||
@@ -56,7 +50,7 @@ export async function readChat<T>(
         const event = JSON.parse(line);
         if (event.result)
           return { ok: event.status === 200, data: event.result as T };
-        if (event.stage) onStage(event.stage);
+        if (event.step) onStep(event.at, event.step);
       }
     }
   } finally {
@@ -109,7 +103,7 @@ export function FillHint({ fill }: { fill: () => void }) {
 export function Conversation({
   turns,
   pending,
-  log: steps,
+  steps,
   mock,
   focus,
   playing,
@@ -119,7 +113,7 @@ export function Conversation({
 }: {
   turns: Turn[];
   pending: string;
-  log: LogEntry[];
+  steps: Step[];
   mock: boolean;
   focus: boolean;
   playing: boolean;
@@ -216,7 +210,7 @@ export function Conversation({
                 <strong>LMS AI</strong>
                 <Thoughts
                   title={turn.operation}
-                  lines={stepLines(turn.log)}
+                  steps={turn.trace}
                   total={turn.ms}
                 />
                 <div
@@ -252,19 +246,7 @@ export function Conversation({
             <div className="question">{pending}</div>
             <div className="reply">
               <strong>LMS AI</strong>
-              <Thoughts
-                live
-                lines={
-                  steps.length
-                    ? stepLines(steps).map(({ text }) => ({
-                        text:
-                          "Đang " +
-                          text.charAt(0).toLowerCase() +
-                          text.slice(1),
-                      }))
-                    : [{ text: "Đang gửi câu hỏi" }]
-                }
-              />
+              <LiveThoughts steps={steps} />
             </div>
           </div>
         )}

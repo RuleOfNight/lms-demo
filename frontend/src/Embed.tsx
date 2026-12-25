@@ -12,7 +12,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { Conversation, FillHint, readChat } from "./Chat";
+import { Conversation, FillHint, readChat, withStep } from "./Chat";
 import {
   summarize,
   type Catalog,
@@ -20,7 +20,7 @@ import {
   type DisplayQuery,
   type Row,
 } from "./results";
-import type { LogEntry } from "./Thoughts";
+import type { Step } from "./Thoughts";
 import type { TableData } from "./ChatTable";
 import {
   deleteThread,
@@ -49,6 +49,7 @@ type Result = {
   context?: string;
   answer?: string;
   operation?: string;
+  trace?: Step[];
   table?: TableData | null;
   error?: string;
   detail?: string;
@@ -87,7 +88,7 @@ function Embed() {
   const [large, setLarge] = useState(false);
   const [prompt, setPrompt] = useState("");
   const [pending, setPending] = useState("");
-  const [log, setLog] = useState<LogEntry[]>([]);
+  const [steps, setSteps] = useState<Step[]>([]);
   const [playing, play] = useState(false);
   const [notice, setNotice] = useState("");
   const finish = useCallback(() => play(false), []);
@@ -184,11 +185,9 @@ function Embed() {
     setShowHistory(false);
     setPending(question);
     setPrompt("");
-    setLog([]);
+    setSteps([]);
     const abort = new AbortController();
     controller.current = abort;
-    const started = performance.now();
-    const steps: LogEntry[] = [];
     const id = active?.id ?? newThreadId();
 
     function respond(reply: string, failed: boolean, data?: Result) {
@@ -215,7 +214,7 @@ function Embed() {
             reply,
             failed,
             ms: data?.ms,
-            log: steps,
+            trace: data?.trace,
             suggestion: data?.suggestion ?? undefined,
             ...(data && summarize(data, data.display, user!.classes, catalog)),
           },
@@ -246,10 +245,9 @@ function Embed() {
           }),
         },
       );
-      const { ok, data } = await readChat<Result>(response, (stage) => {
-        steps.push({ stage, ms: performance.now() - started });
-        setLog([...steps]);
-      });
+      const { ok, data } = await readChat<Result>(response, (at, step) =>
+        setSteps((list) => withStep(list, at, step)),
+      );
       abort.signal.throwIfAborted();
       respond(
         ok
@@ -420,7 +418,7 @@ function Embed() {
           key={activeId ?? "new"}
           turns={turns}
           pending={pending}
-          log={log}
+          steps={steps}
           mock={provider === "mock"}
           focus
           playing={playing}

@@ -38,7 +38,7 @@ import sql from "highlight.js/lib/languages/sql";
 import json from "highlight.js/lib/languages/json";
 import "highlight.js/styles/github.css";
 import "./style.css";
-import { Conversation, FillHint, readChat } from "./Chat";
+import { Conversation, FillHint, readChat, withStep } from "./Chat";
 import {
   format,
   labels,
@@ -59,7 +59,7 @@ import {
   type SceneId,
 } from "./Scene";
 import { Blast } from "./Blast";
-import type { LogEntry } from "./Thoughts";
+import type { Step } from "./Thoughts";
 import type { TableData } from "./ChatTable";
 import "@fontsource/be-vietnam-pro/400.css";
 import "@fontsource/be-vietnam-pro/500.css";
@@ -181,6 +181,7 @@ type Result = {
   display?: DisplayQuery;
   answer?: string;
   operation?: string;
+  trace?: Step[];
   table?: TableData | null;
   routing?: Route;
   error?: string;
@@ -337,7 +338,7 @@ function App() {
   }, []);
   const [lab, setLab] = useState(false);
   const [playing, play] = useState(false);
-  const [log, setLog] = useState<LogEntry[]>([]);
+  const [steps, setSteps] = useState<Step[]>([]);
   const finish = useCallback(() => play(false), []);
   const controller = useRef<AbortController | null>(null);
   const examplesDialog = useRef<HTMLDialogElement>(null);
@@ -516,12 +517,7 @@ function App() {
     const started = performance.now();
     const abort = new AbortController();
     controller.current = abort;
-    const steps: LogEntry[] = [];
-    setLog([]);
-    const onStage = (stage: number) => {
-      steps.push({ stage, ms: performance.now() - started });
-      setLog([...steps]);
-    };
+    setSteps([]);
     const threadId = active?.id ?? newThreadId();
     let nextContext = context;
     if (chat) {
@@ -549,7 +545,7 @@ function App() {
             reply,
             failed,
             ms: data?.ms,
-            log: steps,
+            trace: data?.trace,
             suggestion: data?.suggestion ?? undefined,
             ...summary,
           },
@@ -578,7 +574,9 @@ function App() {
               : source,
         },
       );
-      const { ok: success, data } = await readChat<Result>(r, onStage);
+      const { ok: success, data } = await readChat<Result>(r, (at, step) =>
+        setSteps((list) => withStep(list, at, step)),
+      );
       if (
         chat &&
         success &&
@@ -941,7 +939,7 @@ function App() {
                     focus={focus}
                     playing={playing}
                     finish={finish}
-                    log={log}
+                    steps={steps}
                     turns={turns}
                     pending={pending}
                     mock={provider === "mock"}

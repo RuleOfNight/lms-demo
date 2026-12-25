@@ -1,5 +1,6 @@
 /* "Tối giản": warm paper, one serif voice, no scenery. */
 [data-scene="paper"] {
+  --column: 700px;
   --serif: "Newsreader Variable", Georgia, serif;
   --bg: #faf9f5;
   --surface: #ffffff;
@@ -68,10 +69,6 @@
 }
 
 /* Start screen: a question, a place to type, then three ways in. */
-[data-scene="paper"]
-  :is(.chatViewport, .composerBox, .suggestions, .disclaimer) {
-  width: min(100%, 700px);
-}
 [data-scene="paper"] .intro h1 {
   margin: 0;
   text-align: center;

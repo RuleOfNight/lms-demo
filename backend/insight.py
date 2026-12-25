@@ -10,6 +10,8 @@ from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
 from statistics import mean
 
+import httpx
+
 from backend import conversation
 from backend import policy as p
 from backend import studio
@@ -455,7 +457,13 @@ class Report:
             if not self.single:
                 lines.insert(0, (upper(self.measure), now, before, change, low))
             rows = [
-                [text(name), plain(old), mark(new), text(signed(diff)), text(str(count))]
+                [
+                    text(name),
+                    plain(old),
+                    mark(new),
+                    text(signed(diff)),
+                    text(str(count)),
+                ]
                 for name, new, old, diff, count in lines
             ]
             rows += [
@@ -773,8 +781,11 @@ def rejected(text, facts, kind):
                 return f"sai chiều tăng giảm từ {a} đến {b}"
 
 
+UNREACHABLE = "không kết nối được với AI"
+
+
 def write(report, prompt, usage):
-    """Ask for a draft, at most twice. Return (text or None, calls, reasons)."""
+    """Ask for a draft, at most twice. Return (text or None, reasons)."""
     kind = report.ask.kind
     facts = report.facts()
     messages = [
@@ -801,6 +812,9 @@ def write(report, prompt, usage):
             )
             text = str(args.get("text", "")).strip()
             reason = rejected(text, facts, kind)
+        except httpx.TransportError:
+            # Trying again would only make the teacher wait twice.
+            return None, [UNREACHABLE]
         except Exception:
             text, reason = "", "không nhận được câu trả lời hợp lệ"
         finally:
@@ -819,14 +833,66 @@ def write(report, prompt, usage):
     return None, reasons
 
 
-def run(step, ask, prompt, u, provider, usage):
+def goal(ask):
+    """What the question was understood as, for the visible steps."""
+    return {
+        "overview": f"Cần nhận định chung về lớp {ask.room}",
+        "compare": f"Cần so lớp {ask.room} giữa hai học kỳ",
+        "change": "Tìm học sinh tiến bộ nhiều nhất"
+        if ask.rising
+        else "Tìm học sinh giảm điểm nhiều nhất",
+        "attention": "Tìm học sinh nên quan tâm trước",
+    }[ask.kind]
+
+
+def finding(report):
+    """The main calculation of an analysis, as (text, detail)."""
+    ask = report.ask
+    changes = [x["change"] for x in report.lines if x["change"] is not None]
+    if ask.kind == "attention":
+        count = sum(bool(s["signals"]) for s in report.now)
+        return (
+            "Dò dấu hiệu cần chú ý ở từng học sinh",
+            f"{count} trên {len(report.now)} em có dấu hiệu"
+            + (
+                f", chọn {len(report.listed)} em nhiều dấu hiệu nhất"
+                if report.listed
+                else ""
+            ),
+        )
+    if ask.kind == "change":
+        moves = [s["change"] for s in report.now if s["change"]]
+        return (
+            f"So điểm từng học sinh với {report.then}",
+            f"{sum(m > 0 for m in moves)} em tăng, {sum(m < 0 for m in moves)} em giảm",
+        )
+    if ask.kind == "compare" or len(changes) == 1:
+        return (
+            f"So điểm với {report.then}",
+            upper(f"{report.measure} {moved(report.overall()[2])}"),
+        )
+    if changes:
+        return (
+            f"So từng môn với {report.then}",
+            f"{sum(c > 0 for c in changes)} môn tăng, {sum(c < 0 for c in changes)} môn giảm",
+        )
+    return "Tính trung bình từng môn", f"{len(report.lines)} môn"
+
+
+def run(step, ask, prompt, u, provider, usage, trace):
     """Stages 5 to 12 of the pipeline. `step` records each one."""
     items = step(
         5, lambda: [p.Query.model_validate(q, context=u) for q in queries(ask, u)]
     )
     step(6, lambda: [p.semantic(q) for q in items])
+    trace.begin("access", "Kiểm tra quyền xem")
     grants = step(7, lambda: [p.authorize(q, u) for q in items])
     plans = step(8, lambda: [p.make_plan(q, g) for q, g in zip(items, grants)])
+    many = len(ask.subjects) > 1
+    marks = f"{len(ask.subjects)} môn" if many else p.subjects[ask.subjects[0]]
+    trace.done(f"Được xem lớp {ask.room}, " + (marks if many else "môn " + marks))
+    conduct = any(not q.subject for q in items)
+    trace.begin("read", f"Đọc điểm {marks}" + (" và chuyên cần" if conduct else ""))
     statements = []
 
     def compile_all():
@@ -848,22 +914,48 @@ def run(step, ask, prompt, u, provider, usage):
 
     def compose():
         report = Report(ask, gather(plans, raw))
+        trace.done(f"{len(report.now)} học sinh, {2 if report.earlier else 1} học kỳ")
         said = f" {normalize(prompt)} "
         p.require(
             not any(f" {normalize(s['name'])} " in said for s in report.now),
             ONE_STUDENT,
         )
+        trace.add("calc", *finding(report))
         text, reasons, note = None, [], "Nhận định viết theo mẫu."
         # With nobody to discuss there is nothing for the model to add.
         if provider != "mock" and (
             report.listed or ask.kind not in ("attention", "change")
         ):
+            trace.begin(
+                "write",
+                "Viết nhận định bằng AI",
+                "Tên học sinh được thay bằng mã"
+                if report.listed
+                else "Số liệu gửi đi không có tên học sinh",
+            )
             text, reasons = write(report, prompt, usage)
+            if reasons == [UNREACHABLE]:
+                trace.done("Không kết nối được với AI, dùng mẫu có sẵn")
+            else:
+                trace.done()
+                trace.add(
+                    "check",
+                    "Đối chiếu bản viết với số liệu",
+                    "Chưa đạt, chuyển sang mẫu có sẵn"
+                    if not text
+                    else "Loại 1 bản nháp, bản sau đạt"
+                    if reasons
+                    else "Đạt ngay bản đầu",
+                )
             note = (
                 "AI viết nhận định từ bảng số liệu này. Hãy đối chiếu trước khi dùng."
                 if text
+                else "Chưa kết nối được với AI, nên câu trả lời dùng mẫu có sẵn."
+                if reasons == [UNREACHABLE]
                 else "AI chưa viết được nhận định đạt yêu cầu, nên câu trả lời dùng mẫu có sẵn."
             )
+        else:
+            trace.add("write", "Viết nhận định theo mẫu")
         if ask.kind == "attention":
             limits = join(report.limits())
             note += f" Dấu hiệu gồm {limits}. Các mốc này tạm đặt."

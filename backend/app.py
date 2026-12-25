@@ -25,6 +25,7 @@ from backend.paths import DIST
 from backend.query import compiler, executor
 from backend.query.answer import answer
 from backend.storage.bootstrap import ensure_demo
+from backend.trace import UNDERSTOOD, Lookup, Trace
 
 
 def invalid_number(s):
@@ -141,18 +142,17 @@ def forget_context(user: str, thread: str):
     conversation.forget(identity(user), thread)
 
 
-def pipeline(action, u, body, start, *, progress=None):
+def pipeline(action, u, body, start, *, send=None):
     stages = [dict(status="skip") for _ in range(12)]
     result = dict(stages=stages, provider="manual")
     paid = False
     key = None
     followup = None
     analysis = None
+    trace = Trace(send)
 
     def step(n, fn):
         nonlocal index
-        if progress:
-            progress(n)
         index = n - 1
         stamp = time.perf_counter()
         try:
@@ -168,6 +168,8 @@ def pipeline(action, u, body, start, *, progress=None):
             result.get("usage", {}),
         )
         result["ms"] = round((time.perf_counter() - start) * 1000, 3)
+        if trace.steps:
+            result["trace"] = trace.steps
         return JSONResponse(
             jsonable_encoder(result, exclude_unset=True), status_code=code
         )
@@ -175,6 +177,8 @@ def pipeline(action, u, body, start, *, progress=None):
     index = 0
     code = 200
     try:
+        if action == "natural":
+            trace.begin("ask", "Đọc câu hỏi")
         raw = step(
             1,
             lambda: json.loads(body, parse_constant=invalid_number, parse_float=finite),
@@ -300,12 +304,20 @@ def pipeline(action, u, body, start, *, progress=None):
             selected = step(3, select_tools)["retrieved"]
             if analysis:
                 step(4, lambda: vars(analysis))
+                trace.done(
+                    insight.goal(analysis),
+                    text=UNDERSTOOD["model" if "classified" in route else "rule"],
+                )
                 paid = paid or provider != "mock"
-                found = insight.run(step, analysis, prompt, u, provider, result["usage"])
+                found = insight.run(
+                    step, analysis, prompt, u, provider, result["usage"], trace
+                )
                 students = found.pop("students")
                 route["source"] = "model" if provider != "mock" else "rule"
                 if found["written_by"] == "model" or found["rejected"]:
-                    route["attempts"] = min(2, len(found["rejected"]) + 1)
+                    route["attempts"] = len(found["rejected"]) + (
+                        found["written_by"] == "model"
+                    )
                 if students:
                     result["context"] = conversation.remember(
                         conversation.Context(
@@ -432,9 +444,22 @@ def pipeline(action, u, body, start, *, progress=None):
             return report
 
         step(6, semantic)
+        extra = u.get("published", {}).get(q.dataset, {}).get("fields", {})
+        if action == "natural":
+            told = Lookup(q, extra, bool(followup and followup[0]))
+            trace.done(
+                told.request(),
+                text="Nối với câu hỏi trước"
+                if followup
+                else UNDERSTOOD[route["source"]],
+            )
+            trace.begin("access", "Kiểm tra quyền xem")
 
         grant = step(7, lambda: p.authorize(q, u))
         plan = step(8, lambda: p.make_plan(q, grant))
+        if action == "natural":
+            trace.done(told.access(plan))
+            trace.begin("read", told.reading())
         if action != "validate":
             remember = action == "natural" and p.NAME in q.fields
             student = followup[0] if followup else None
@@ -462,6 +487,10 @@ def pipeline(action, u, body, start, *, progress=None):
             )
             if action != "compile":
                 rows = step(11, lambda: executor.execute(stmt, u["id"]))
+                if action == "natural":
+                    trace.done(told.found(rows))
+                    if outcome := told.result(rows):
+                        trace.add(*outcome)
                 if remember and rows:
                     result["details"] = compiler.take_details(q, rows)
                 if action == "natural":
@@ -473,7 +502,6 @@ def pipeline(action, u, body, start, *, progress=None):
                     if key and route["source"] == "model":
                         optimized.remember(key, call)
                 result["rows"] = rows
-                extra = u.get("published", {}).get(q.dataset, {}).get("fields", {})
                 result["answer"] = step(
                     12,
                     lambda: {
@@ -496,6 +524,7 @@ def pipeline(action, u, body, start, *, progress=None):
             msg = "Lỗi xử lý hoặc hết thời gian. Kiểm tra dữ liệu mẫu."
             code = 500
         stages[index].update(status="error", error=msg)
+        trace.stop(err)
         result["error"] = msg
         if "context" in result:
             # The question was clear except for which student in the list.
@@ -517,6 +546,7 @@ def client_result(response, user):
             "answer",
             "operation",
             "table",
+            "trace",
             "error",
             "ms",
         )
@@ -545,18 +575,19 @@ def client_result(response, user):
 
 
 async def stream_chat(user, body, start):
-    # Only stage numbers are public while work is in progress. The final event
-    # uses the same sanitized result and status as the non-streaming endpoint.
+    # Work in progress is only described by trace.py, in words meant for the user.
+    # The final event uses the same sanitized result and status as the
+    # non-streaming endpoint.
     loop = asyncio.get_running_loop()
     events = asyncio.Queue()
 
-    def progress(n):
-        loop.call_soon_threadsafe(events.put_nowait, {"stage": n})
+    def send(at, step):
+        loop.call_soon_threadsafe(events.put_nowait, {"at": at, "step": step})
 
     async def run():
         try:
             response = await run_in_threadpool(
-                pipeline, "natural", user, body, start, progress=progress
+                pipeline, "natural", user, body, start, send=send
             )
             response = client_result(response, user)
             events.put_nowait(
