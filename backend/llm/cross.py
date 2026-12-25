@@ -14,6 +14,9 @@ def intent(prompt, user, dataset):
     def matches(pattern):
         return re.search(r"\b(?:" + pattern + r")\b", text)
 
+    # “học sinh học kém” is about students, not about the subject Sinh học.
+    text = re.sub(r"\bhoc sinh hoc sinh hoc\b", "em hoc mon sinh hoc", text)
+    text = re.sub(r"\bhoc sinh (?=hoc\b)", "em ", text)
     text = re.sub(r"\b(anh van|mon anh|diem anh)\b", "tieng anh", text)
     subjects = [k for k, v in p.subjects.items() if matches(normalize(v))]
     if matches("mon van|diem van(?! minh)") and "literature" not in subjects:
@@ -160,6 +163,9 @@ def check_request(q, request):
         p.require(period == request["period"], "Sai học kỳ.")
     observed = p.references(q)
     subjects = {q.subject, *(c.subject for c in p.leaves(q.filters))}
+    if "subject" in q.group_by:
+        # Every subject is in the result.
+        subjects |= p.subjects.keys()
     missing = set(request["required"]) - observed
     missing_subjects = set(request["subjects"]) - subjects
     if missing or missing_subjects:

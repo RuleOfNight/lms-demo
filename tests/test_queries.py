@@ -489,7 +489,8 @@ def test_provider_contract(monkeypatch, provider):
     body = dict(provider=provider, prompt="Điểm Toán lớp 10A1 dưới 5")
     result = post(body, "natural", "math")
     assert result["usage"] == {"total_tokens": 50}
-    assert len(sent[0]["tools"]) == 1
+    offered = [t["function"]["name"] for t in sent[0]["tools"]]
+    assert offered == ["query_student_performance", "unsupported"]
     for key in [
         "dummy-test-value",
         "student_subject_results",

@@ -25,9 +25,11 @@ SYNONYMS = {
 
 def normalize(text):
     plain = unicodedata.normalize("NFD", text.lower().replace("đ", "d"))
-    return " ".join(
-        re.findall("[a-z]+", "".join(c for c in plain if not unicodedata.combining(c)))
+    words = re.findall(
+        "[a-z]+", "".join(c for c in plain if not unicodedata.combining(c))
     )
+    # “kì” and “kỳ” are the same word.
+    return " ".join("ky" if w == "ki" else w for w in words)
 
 
 def features(text):
@@ -76,6 +78,9 @@ def hybrid(prompt, tools):
         chosen, method = [PERF], "Kết hợp nhiều nhóm dữ liệu"
     elif hits:
         chosen, method = hits, "Từ khóa nghiệp vụ"
+    elif PERF in tools and re.search(r"\bdiem\b", text):
+        # A bare “điểm” means marks. Conduct is always named.
+        chosen, method = [PERF], "Từ khóa nghiệp vụ"
     elif scores[ranking[0]] >= 0.10:
         chosen = [k for k in ranking[:2] if scores[k] >= scores[ranking[0]] * 0.6]
         method = "Độ tương đồng TF-IDF"

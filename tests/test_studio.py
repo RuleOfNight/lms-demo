@@ -158,7 +158,10 @@ def test_cross_fields(sandbox, monkeypatch):
     monkeypatch.setattr(main.model, "remote", remote)
     assert query(body, status=422)["stages"][10]["status"] == "skip"
     args["where"].append(["AND", ["math", "lt", 6], ["absence_count", "gte", 2]])
-    assert "HOẶC" in query(body, status=422)["error"]
+    refused = query(body, status=422)
+    # The technical reason is for Admin. The person asking gets a plain message.
+    assert refused["error"] == main.CONFUSED
+    assert any("HOẶC" in s.get("error", "") for s in refused["stages"])
     args["where"][2][0] = "OR"
     out = query(body)
     assert out["rows"] == [{"value": 22}]

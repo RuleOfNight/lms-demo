@@ -208,7 +208,14 @@ class Lookup:
                 (f"Tính {self.metric()}" if q.metric else "Đếm học sinh")
                 + f" theo từng {self.groups()}",
                 f"{number(len(rows))} "
-                + (self.groups() if len(q.group_by) == 1 else "nhóm"),
+                + (self.groups() if len(q.group_by) == 1 else "nhóm")
+                + (
+                    ""
+                    if not q.order_by
+                    else ", xếp từ thấp đến cao"
+                    if q.order_by[0].direction == "asc"
+                    else ", xếp từ cao xuống thấp"
+                ),
             )
         value = rows[0]["value"]
         if q.operation == "count":

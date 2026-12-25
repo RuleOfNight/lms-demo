@@ -16,14 +16,14 @@ from starlette.concurrency import run_in_threadpool
 
 from backend import comments, conversation, insight
 from backend import policy as p
-from backend import studio
+from backend import ranking, studio
 from backend.llm import cross, optimized
 from backend.llm import providers as model
 from backend.llm.examples import examples as catalog_examples
 from backend.llm.pricing import estimate
 from backend.paths import DIST
 from backend.query import compiler, executor
-from backend.query.answer import answer
+from backend.query.answer import answer, when
 from backend.storage.bootstrap import ensure_demo
 from backend.trace import UNDERSTOOD, Lookup, Trace
 
@@ -142,6 +142,9 @@ def forget_context(user: str, thread: str):
     conversation.forget(identity(user), thread)
 
 
+CONFUSED = "Mình chưa hiểu chắc câu này. Bạn thử nói rõ muốn xem gì, ví dụ điểm môn nào, số buổi nghỉ hay điểm trung bình, và của lớp nào."
+
+
 def pipeline(action, u, body, start, *, send=None):
     stages = [dict(status="skip") for _ in range(12)]
     result = dict(stages=stages, provider="manual")
@@ -149,6 +152,7 @@ def pipeline(action, u, body, start, *, send=None):
     key = None
     followup = None
     analysis = None
+    ranked = None
     trace = Trace(send)
 
     def step(n, fn):
@@ -227,7 +231,7 @@ def pipeline(action, u, body, start, *, send=None):
             result["usage"] = {}
 
             def select_tools():
-                nonlocal followup, analysis, paid
+                nonlocal followup, analysis, ranked, paid
                 # Early feedback only. The complete DSL is independently authorized below.
                 if not set(requested) <= set(u["classes"]):
                     raise p.Denied(
@@ -240,6 +244,17 @@ def pipeline(action, u, body, start, *, send=None):
                     re.I,
                 ):
                     raise p.Denied("Bạn không có quyền xem điểm Ngữ văn.")
+                ranked = ranking.match(prompt, u, requested)
+                if ranked:
+                    constraints.update(cross.preflight(prompt, u))
+                    # This query is written by the server, so there is nothing to compare.
+                    constraints.update(operation=None, required=[], subjects=[])
+                    if ranked.kind == "class":
+                        requested.clear()
+                    tool = "query_" + ranked.query["dataset"]
+                    p.permit(tool in registry)
+                    route.update(retrieved=[tool], method=ranked.method)
+                    return {"retrieved": [tool]}
                 kind, sure = insight.match(prompt)
                 if (kind or sure) and studio.route(prompt, u, registry, lambda *_: 0):
                     # Published datasets such as tuition have no class analysis.
@@ -345,6 +360,9 @@ def pipeline(action, u, body, start, *, send=None):
                 if followup:
                     route.update(source="rule", selected=selected[0])
                     return {"tool": selected[0], "arguments": followup[1]}
+                if ranked:
+                    route["source"] = "rule"
+                    return {"tool": selected[0], "arguments": ranked.query}
                 if provider != "mock":
                     key = optimized.cache_key(prompt, u, provider, selected)
                     cached = optimized.lookup(key)
@@ -376,6 +394,8 @@ def pipeline(action, u, body, start, *, send=None):
                         name, args, usage = model.remote(
                             prompt, u, tools, provider, usage
                         )
+                        if name == "unsupported":
+                            return dict(tool=name, arguments={})
                         if not attempt and usage and name in selected:
                             # Only retry a billed model response. Revalidate the result in the normal pipeline.
                             draft = optimized.expand(name, args, u)
@@ -407,6 +427,17 @@ def pipeline(action, u, body, start, *, send=None):
             call = step(4, generate)
             if route["source"] in ("model", "mock"):
                 route["selected"] = call["tool"]
+            if call["tool"] == "unsupported":
+                trace.done(
+                    "Không phải câu hỏi về số liệu lớp học", text=UNDERSTOOD["model"]
+                )
+                result.update(
+                    answer="Mình chỉ tra cứu và phân tích số liệu của lớp nên chưa làm được yêu cầu này. "
+                    "Bạn có thể hỏi về điểm, chuyên cần, điểm văn minh hoặc nhận xét.",
+                    operation="Ngoài phạm vi hỗ trợ",
+                    suggestion=insight.questions(u)[0][0],
+                )
+                return finish(200)
             p.permit(call["tool"] in selected)
             raw = call["arguments"]
             if route["source"] in ("model", "cache"):
@@ -423,7 +454,8 @@ def pipeline(action, u, body, start, *, send=None):
                     "Hãy xác nhận đúng một lớp cụ thể.",
                 )
             elif len(u["classes"]) > 1:
-                p.require(raw.get("scope") != "selected_class", "Bạn muốn xem lớp nào?")
+                if raw.get("scope") == "selected_class":
+                    raise p.Notice("Bạn muốn xem lớp nào? " + ", ".join(u["classes"]))
 
         def validate_input():
             query = p.Query.model_validate(raw, context=u)
@@ -507,7 +539,9 @@ def pipeline(action, u, body, start, *, send=None):
                     lambda: {
                         "operation": q.operation,
                         "rows": rows,
-                        "answer": answer(plan, rows, extra),
+                        "answer": ranked.answer(rows, when(q.period))
+                        if ranked
+                        else answer(plan, rows, extra),
                     },
                 )["answer"]
     except Exception as err:
@@ -525,6 +559,14 @@ def pipeline(action, u, body, start, *, send=None):
             code = 500
         stages[index].update(status="error", error=msg)
         trace.stop(err)
+        if (
+            isinstance(err, ValueError)
+            and not isinstance(err, (p.Denied, p.Notice))
+            and result.get("routing", {}).get("source") in ("model", "cache")
+        ):
+            # The query proposed by the model was not usable. Its technical fault
+            # stays in the trace for Admin.
+            msg = CONFUSED
         result["error"] = msg
         if "context" in result:
             # The question was clear except for which student in the list.
@@ -629,5 +671,19 @@ async def query(action: str, user: str, request: Request, stream: bool = False):
     return client_result(response, u)
 
 
+class Pages(StaticFiles):
+    """Built files. Pages must be checked each time, or browsers keep an old version."""
+
+    async def get_response(self, path, scope):
+        response = await super().get_response(path, scope)
+        # Files in assets/ carry a hash in their name, so they never change.
+        fixed = path.replace("\\", "/").startswith("assets/")
+        if response.status_code in (200, 304):
+            response.headers["Cache-Control"] = (
+                "public, max-age=31536000, immutable" if fixed else "no-cache"
+            )
+        return response
+
+
 if DIST.is_dir():
-    app.mount("/", StaticFiles(directory=DIST, html=True))
+    app.mount("/", Pages(directory=DIST, html=True))

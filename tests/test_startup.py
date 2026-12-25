@@ -2,10 +2,11 @@ import sqlite3
 from contextlib import closing
 
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from backend import studio
-from backend.app import app
+from backend.app import Pages, app
 from backend.query import executor
 from backend.storage import seed_billing
 
@@ -39,6 +40,21 @@ def test_fresh_deploy_and_restart(fresh_db):
     before = fresh_db.read_bytes()
     with TestClient(app):
         assert fresh_db.read_bytes() == before
+
+
+def test_new_versions_reach_the_browser(tmp_path):
+    (tmp_path / "assets").mkdir()
+    (tmp_path / "index.html").write_text("page")
+    (tmp_path / "assets" / "index-abc.js").write_text("code")
+    site = FastAPI()
+    site.mount("/", Pages(directory=tmp_path, html=True))
+    client = TestClient(site)
+    page = client.get("/")
+    assert page.headers["cache-control"] == "no-cache"
+    again = client.get("/", headers={"If-None-Match": page.headers["etag"]})
+    assert again.status_code == 304 and again.headers["cache-control"] == "no-cache"
+    assert "immutable" in client.get("/assets/index-abc.js").headers["cache-control"]
+    assert client.get("/assets/missing.js").status_code == 404
 
 
 def test_failed_startup_leaves_no_partial_database(fresh_db, monkeypatch):

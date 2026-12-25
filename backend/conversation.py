@@ -22,6 +22,8 @@ class Context:
     students: tuple[tuple[int, str], ...] = ()
     metric: tuple[str, str | None] | None = None
     aggregate: p.Query | None = None
+    # The query behind a list of students, to show it again in another order.
+    listing: p.Query | None = None
 
 
 _turns = OrderedDict()
@@ -60,9 +62,13 @@ def remember(context, thread=None, previous=None):
                 "period": context.period,
                 "students": context.students,
                 "metric": context.metric,
-                "aggregate": context.aggregate.model_dump(exclude_unset=True)
-                if context.aggregate
-                else None,
+                **{
+                    k: q.model_dump(exclude_unset=True) if q else None
+                    for k, q in (
+                        ("aggregate", context.aggregate),
+                        ("listing", context.listing),
+                    )
+                },
             }
         )
         with closing(connect()) as db, db:
@@ -95,8 +101,9 @@ def recall(token, user, thread=None):
             "Ngữ cảnh đã thay đổi hoặc không còn. Hãy mở lại cuộc trò chuyện hoặc hỏi lại câu trước.",
         )
         data = json.loads(row[0])
-        if data["aggregate"]:
-            data["aggregate"] = p.Query.model_validate(data["aggregate"], context=user)
+        for k in ("aggregate", "listing"):
+            if data.get(k):
+                data[k] = p.Query.model_validate(data[k], context=user)
         return Context(owner(user), **data)
     with _lock:
         entry = _turns.get(token)
@@ -116,7 +123,18 @@ def capture(user, query, rows, thread=None, previous=None):
         metrics = [field for field in query.fields if p.owners.get(field)]
         metric = (metrics[0], query.subject) if len(metrics) == 1 else None
         return remember(
-            Context(owner(user), query.period, students, metric), thread, previous
+            Context(
+                owner(user),
+                query.period,
+                students,
+                metric,
+                # Student names typed in a question are not kept.
+                listing=None
+                if any(c.field == p.NAME for c in p.leaves(query.filters))
+                else query,
+            ),
+            thread,
+            previous,
         )
     if (
         query.operation != "list"
@@ -222,9 +240,53 @@ def repeat_aggregate(previous, subject, period):
     return None, query.model_dump(exclude_unset=True)
 
 
+SORT = re.compile(
+    r"(?:(?:hay|vay|the|roi|gio|bay gio|ban|giup toi|giup minh) )*(?:sap )?xep (?:(?:hang|lai|thu tu|theo|danh sach|bang|ket qua|chung|no|giup toi|giup minh|cho toi) )*"
+    r"(?:tu )?(thap|be|nho|it|kem|cao|lon|nhieu|gioi) (?:nhat )?(?:den|toi|len|xuong|ve|sang)(?: den| toi)? (?:thap|be|nho|it|kem|cao|lon|nhieu|gioi)(?: nhat)?"
+    r"(?: (?:di|nhe|nha|voi|a|giup toi|giup minh|cho toi|duoc khong|xem))*"
+    r"|(?:sap )?xep (?:(?:lai|theo|thu tu) )*(tang|giam) dan(?: (?:di|nhe|nha|voi|a|cho toi))*"
+)
+
+
+def sort_again(context, low):
+    direction = "asc" if low else "desc"
+    if context.aggregate:
+        query = context.aggregate.model_copy(deep=True)
+        p.require(
+            query.group_by,
+            "Kết quả vừa rồi chỉ có một con số nên không có gì để xếp.",
+        )
+        field = "value"
+    else:
+        p.require(
+            context.listing,
+            "Mình chưa xếp lại được bảng vừa rồi. Bạn nói rõ chỉ số giúp mình, ví dụ “Xếp học sinh theo điểm Toán từ thấp đến cao”.",
+        )
+        query = context.listing.model_copy(deep=True)
+        figures = [k for k in query.fields if k not in (p.NAME, p.CLASS)]
+        ordered = [o.field for o in query.order_by if o.field in figures]
+        p.require(
+            ordered or len(figures) == 1,
+            "Bạn muốn xếp theo chỉ số nào? Ví dụ “Xếp học sinh theo điểm Toán từ thấp đến cao”.",
+        )
+        field = (ordered or figures)[0]
+        if query.order_by and query.order_by[0].direction != direction:
+            # The other end of a top list needs the whole list again.
+            query.limit = p.Query.model_fields["limit"].default
+    query.order_by = [p.Order(field=field, direction=direction)]
+    return None, query.model_dump(exclude_unset=True)
+
+
 def resolve(prompt, user, token, request, requested, result, thread=None):
     """Use the previous result only for explicit references or short follow-ups."""
     text = normalize(prompt)
+    if order := SORT.fullmatch(text):
+        p.require(
+            token,
+            "Bạn muốn xếp gì? Ví dụ “Xếp hạng các môn của lớp tôi từ thấp đến cao”.",
+        )
+        low = (order[1] or order[2]) in ("thap", "be", "nho", "it", "kem", "tang")
+        return sort_again(recall(token, user, thread), low)
     short = re.fullmatch(
         r"(?:(?:the|vay|con|the con|vay con) )?(?:diem )?(?:mon )?(.+?)(?: thi sao| la bao nhieu| bao nhieu| sao)?",
         text,

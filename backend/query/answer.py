@@ -26,6 +26,13 @@ def join(items, conjunction="và"):
     )
 
 
+def when(period):
+    if period == "current_semester":
+        return "Học kỳ này"
+    year, term = period.split("-")
+    return f"Học kỳ {term} năm học {year}–{int(year) + 1}"
+
+
 def wording(extra):
     """Return functions that name a field, a value and a condition."""
     labels = {**p.labels, p.OVERALL: "điểm trung bình chung", **extra}
@@ -119,11 +126,8 @@ def answer(plan: p.Plan, rows: list[dict], extra: dict) -> str:
         if len(plan.rooms) == 1
         else ("toàn trường" if q.scope == "my_school" else "các lớp bạn dạy")
     )
-    when = "Học kỳ này"
-    if q.period != "current_semester":
-        year, term = q.period.split("-")
-        when = f"Học kỳ {term} năm học {year}–{int(year) + 1}"
-    context = f"{when}, {scope}"
+    term = when(q.period)
+    context = f"{term}, {scope}"
     where = " " + condition(q.filters) if q.filters else ""
 
     def summary(count, limited=False):
@@ -131,7 +135,7 @@ def answer(plan: p.Plan, rows: list[dict], extra: dict) -> str:
             return f"{context} không có học sinh nào{where}."
         quantity = ("ít nhất " if limited else "") + number(count)
         if where:
-            return f"{when}, {quantity} học sinh {scope}{where}."
+            return f"{term}, {quantity} học sinh {scope}{where}."
         return f"{context} có {quantity} học sinh."
 
     if not rows:
@@ -170,26 +174,26 @@ def answer(plan: p.Plan, rows: list[dict], extra: dict) -> str:
                 score += " điểm"
             if field == p.OVERALL:
                 score += ", tính trên các môn đã có điểm"
-            return f"{when}, {first[p.NAME]} có {ranking} với {score}."
+            return f"{term}, {first[p.NAME]} có {ranking} với {score}."
 
         if len(rows) == 1 and p.NAME in first and len(first) == 2 and not where:
             field = next(k for k in first if k != p.NAME)
             name = first[p.NAME]
             value = first[field]
             if value is None:
-                return f"{when}, {name} chưa có {label(field, q.subject)}."
+                return f"{term}, {name} chưa có {label(field, q.subject)}."
             if field == p.GRADE:
-                return f"{when}, {name} được {amount(field, value)} điểm môn {subjects[q.subject]}."
+                return f"{term}, {name} được {amount(field, value)} điểm môn {subjects[q.subject]}."
             if field == p.OVERALL:
-                return f"{when}, điểm trung bình chung của {name} là {amount(field, value)}."
+                return f"{term}, điểm trung bình chung của {name} là {amount(field, value)}."
             if field == p.BEH:
-                return f"{when}, {name} có {amount(field, value)} điểm văn minh."
+                return f"{term}, {name} có {amount(field, value)} điểm văn minh."
             if field == p.ABS:
-                return f"{when}, {name} đã nghỉ học {value} buổi."
+                return f"{term}, {name} đã nghỉ học {value} buổi."
             if field == p.LATE:
-                return f"{when}, {name} đã đi học muộn {value} lần."
+                return f"{term}, {name} đã đi học muộn {value} lần."
             if field == p.FB:
-                return f"{when}, {name} có {value} nhận xét của giáo viên."
+                return f"{term}, {name} có {value} nhận xét của giáo viên."
 
         def student(row):
             if ranked and set(row) == {p.NAME, field}:
@@ -218,10 +222,10 @@ def answer(plan: p.Plan, rows: list[dict], extra: dict) -> str:
 
         preview = join([student(row) for row in rows[:3]])
         if ranked:
-            intro = f"{when}, {min(3, len(rows))} học sinh có {ranking} là"
+            intro = f"{term}, {min(3, len(rows))} học sinh có {ranking} là"
         elif len(rows) == 1 and p.NAME in first:
             return (
-                f"{when}, {preview} {where.strip() or 'phù hợp với yêu cầu'} ở {scope}."
+                f"{term}, {preview} {where.strip() or 'phù hợp với yêu cầu'} ở {scope}."
             )
         else:
             # A full page does not establish the total number of matches.
@@ -254,8 +258,8 @@ def answer(plan: p.Plan, rows: list[dict], extra: dict) -> str:
     if not q.group_by:
         value = rows[0]["value"]
         if value is None:
-            return f"{when}, mình chưa có dữ liệu để tính {title} của {target}."
-        return f"{when}, {title} của {target} là {amount(q.metric, value)}."
+            return f"{term}, mình chưa có dữ liệu để tính {title} của {target}."
+        return f"{term}, {title} của {target} là {amount(q.metric, value)}."
 
     def group_result(row):
         name = ", ".join(
@@ -276,11 +280,11 @@ def answer(plan: p.Plan, rows: list[dict], extra: dict) -> str:
             return summary(rows[0]["value"])
         if where:
             return (
-                f"{when}, xét những học sinh{where}, "
+                f"{term}, xét những học sinh{where}, "
                 + join([group_result(row) for row in rows])
                 + "."
             )
-        return f"{when}, " + join([group_result(row) for row in rows]) + where + "."
+        return f"{term}, " + join([group_result(row) for row in rows]) + where + "."
     known = [row for row in rows if row["value"] is not None]
     if (
         q.operation == "avg"
@@ -302,9 +306,9 @@ def answer(plan: p.Plan, rows: list[dict], extra: dict) -> str:
         if high != low:
             missing = len(rows) - len(known)
             note = f" Có {missing} nhóm chưa có dữ liệu." if missing else ""
-            return f"{when}, {title} của {target} cao nhất là {top}, thấp nhất là {bottom}.{note}"
+            return f"{term}, {title} của {target} cao nhất là {top}, thấp nhất là {bottom}.{note}"
     by = {"subject": "môn", p.CLASS: "lớp", p.NAME: "học sinh"}
     groups = join([by[k] for k in q.group_by])
     preview = join([group_result(row) for row in rows[:8]])
     tail = " Các nhóm còn lại có trong bảng bên dưới." if len(rows) > 8 else ""
-    return f"{when}, {title} của {target} theo từng {groups} như sau. {preview[0].upper() + preview[1:]}.{tail}"
+    return f"{term}, {title} của {target} theo từng {groups} như sau. {preview[0].upper() + preview[1:]}.{tail}"

@@ -208,6 +208,10 @@ def remote(prompt, u, tools, provider, usage):
     ]
     try:
         return *call_tool(functions, messages, usage), usage
+    except httpx.HTTPError:
+        raise p.Notice(
+            "Mình chưa kết nối được với AI. Bạn thử lại sau ít phút, hoặc chọn một câu trong Câu mẫu."
+        ) from None
     except Exception:
         raise ValueError(
             "Không nhận được một lời gọi hợp lệ. Kiểm tra cấu hình, khả năng gọi công cụ và nêu rõ lớp."

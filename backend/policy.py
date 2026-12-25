@@ -227,6 +227,10 @@ class Denied(ValueError):
     pass
 
 
+class Notice(ValueError):
+    """An error whose text was written for the person asking."""
+
+
 def require(ok, msg="Tổ hợp trường và phép tính không hợp lệ."):
     if not ok:
         raise ValueError(msg)

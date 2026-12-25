@@ -80,6 +80,11 @@ def fast(prompt, u):
         "lớp mình có bao nhiêu học sinh",
     ):
         return spec()
+    if re.fullmatch(
+        r"(?:cho (?:tôi|mình) xem |xem |liệt kê |in )?(?:danh sách )?(?:các )?(?:học sinh )?(?:của )?lớp (?:tôi|mình)",
+        s,
+    ) and re.search("danh sách|liệt kê", s):
+        return spec(fields=[p.CLASS])
     if s in (
         "điểm toán trung bình lớp tôi",
         "điểm trung bình môn toán của lớp tôi là bao nhiêu",
@@ -98,6 +103,16 @@ def fast(prompt, u):
     )
     if m:
         return spec(dict(field=p.ABS, operator="gt", value=int(m[1])), dataset=p.A)
+
+
+UNSUPPORTED = dict(
+    type="function",
+    function=dict(
+        name="unsupported",
+        description="Chỉ khi yêu cầu không phải tra cứu số liệu học sinh: vẽ hình, sáng tác, viết thư, dịch, giải bài tập, kiến thức chung. Câu hỏi về điểm, chuyên cần, văn minh, nhận xét, học phí hay danh sách học sinh không dùng hàm này.",
+        parameters=dict(type="object", properties={}, additionalProperties=False),
+    ),
+)
 
 
 def contract(u, tools):
@@ -145,6 +160,7 @@ def contract(u, tools):
                 ),
             )
         )
+    functions.append(UNSUPPORTED)
     instruction = (
         "Gọi 1 hàm. Chỉ truyền room,period khi nêu mã lớp,kỳ cụ thể. "
         "list cần fields, chỉ avg/min/max/sum dùng metric. count không fields. grouped_count cần group. "
@@ -183,6 +199,15 @@ def contract(u, tools):
             " Điểm văn minh và hạnh kiểm là behavior_score (0–100), khác môn Văn."
         )
     return functions, instruction
+
+
+def conditions(group):
+    """Every single condition of a nested filter."""
+    for c in (group or {}).get("conditions", []):
+        if "logic" in c:
+            yield from conditions(c)
+        else:
+            yield c
 
 
 def expand(name, args, u):
@@ -261,6 +286,17 @@ def expand(name, args, u):
     for k in ("fields", "sort"):
         p.require(type(args.get(k, [])) == list, "Cần danh sách cột.")
     cols = args.get("fields", [])
+    if cols and args["op"] == "list" and p.NAME not in cols:
+        # A list of students is useless without their names.
+        cols = [p.NAME, *cols]
+    marks = {x for x in cols if x in p.subjects}
+    if len(marks) > 1:
+        # Only one mark column fits. Marks used as conditions are shown anyway.
+        filtered = {
+            c["subject"] for c in conditions(q.get("filters")) if "subject" in c
+        }
+        if marks <= filtered and not args.get("sort"):
+            cols = [x for x in cols if x not in marks]
     if cols:
         q["fields"] = [field(c) for c in cols]
     if "metric" in args:
