@@ -147,6 +147,7 @@ def test_without_credit(model):
     model.script = [empty]
     data = say("Tình hình lớp tôi kỳ này thế nào?")
     assert "10A1" in data["answer"] and len(model.sent) == 2
+    assert "AI đang không dùng được" in data["answer"]
     model.script = [empty]
     assert len(say("môn nào lớp tôi học kém nhất")["rows"]) == 8
 
@@ -244,3 +245,10 @@ def test_results_carry_their_extremes_and_forgive_spare_keys(model):
     who = {r[0] for r in absent["rows"] if int(r[1]) == most}
     count, listed = absent["extremes"]["Tổng số buổi nghỉ"]["cao nhất"].split(": ")
     assert int(count) == most and set(listed.split(", ")) == who
+
+
+def test_a_block_is_not_reported_as_a_bad_key(model, caplog):
+    model.script = [fail(403, "<title>Just a moment...</title>")]
+    data = say("điều này chứng tỏ điều gì", status=422)
+    assert "chặn máy chủ" in data["error"]
+    assert "ai.test answered 403" in caplog.text

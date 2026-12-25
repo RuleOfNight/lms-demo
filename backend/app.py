@@ -181,6 +181,11 @@ def pipeline(action, u, body, start, *, send=None):
             stages[n - 1]["ms"] = round((time.perf_counter() - stamp) * 1000, 3)
 
     def finish(code):
+        if offline and result.get("answer"):
+            # Otherwise a fixed answer looks as if the AI were working.
+            result["answer"] += (
+                "\n\nLưu ý: AI đang không dùng được, đây là câu trả lời theo mẫu có sẵn."
+            )
         result["cost"] = estimate(
             result["provider"] if paid else "manual",
             result.get("usage", {}),

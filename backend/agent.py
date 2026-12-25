@@ -6,6 +6,7 @@ Student names are replaced by codes on the way out and put back in the answer.
 """
 
 import json
+import logging
 import re
 from dataclasses import dataclass, field
 
@@ -19,6 +20,8 @@ from backend.llm import cross, optimized, providers
 from backend.query import compiler, executor
 from backend.query.answer import when, wording
 from backend.trace import Lookup, upper
+
+log = logging.getLogger("uvicorn.error")
 
 ROUNDS = 6
 # Rows of one result that the model reads. The person sees all of them.
@@ -55,10 +58,19 @@ def reason(err):
     """Why the provider failed, in words that tell the person what to do."""
     if isinstance(err, httpx.HTTPStatusError):
         code, text = err.response.status_code, err.response.text.lower()
+        # For the server log only. The key is in a header, which is not written.
+        log.warning(
+            "AI provider %s answered %s: %s",
+            err.request.url.host,
+            code,
+            " ".join(err.response.text.split())[:300],
+        )
         if code == 402 or re.search(r"credit|quota|billing|balance", text):
             return "Tài khoản AI đã hết credit nên mình chưa trả lời được câu này. Nạp thêm xong bạn hỏi lại nhé."
-        if code in (401, 403):
+        if code == 401:
             return "Khóa API của AI không dùng được. Bạn nhờ quản trị viên kiểm tra lại cấu hình nhé."
+        if code == 403:
+            return "Nhà cung cấp AI đang chặn máy chủ này. Bạn nhờ quản trị viên kiểm tra nhật ký máy chủ nhé."
         if code in (429, 529):
             return "AI đang quá tải. Bạn thử lại sau ít phút nhé."
     return "Mình chưa kết nối được với AI. Bạn thử lại sau ít phút nhé."
